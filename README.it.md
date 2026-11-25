@@ -214,6 +214,26 @@ Un'istanza per cubo in `apps.yaml`, ognuna con il suo `host` (e, se vuoi, il suo
 
 `text` viene detto così com'è; con `about` lo scrive Claude con la voce del personaggio.
 
+### Un personaggio senza cubo
+
+`display: panel` fa girare un'istanza senza cubo (niente `host`): il personaggio vive in una
+plancia, con le sue frasi (`sensor.<istanza>_dice`), la chat, Telegram e, con `preview`,
+un'immagine rinnovata ogni 30 secondi. Con due istanze, `say_events: false` su una delle due fa
+arrivare gli eventi `coinquilino_say` senza `cube:` solo all'altra. Vedi
+[`examples/apps.yaml`](examples/apps.yaml).
+
+### Modalità a pagine (senza personaggio)
+
+Con `character: pagine` il cubo smette di essere un coinquilino: mostra qualche pagina informativa
+in uno stile pulito, che girano da sole — prossimo allenamento di pallavolo, meteo adesso e della
+settimana, conti alla rovescia con le barre, il cielo della sera, aerei sopra casa, una curiosità
+del giorno, avvisi di pioggia e vento e la musica che suona su un altoparlante scelto. Non
+chiacchiera, chiama Claude al massimo due volte al giorno (la curiosità e il controllo che sia vera, con
+un elenco di frasi pronte se manca la chiave o il controllo la boccia), lascia l'album delle foto com'è e ha un suo quadrante notturno. Orari,
+conti alla rovescia e consigli stanno nel blocco `pagine:` del file personale; vedi
+[`examples/coinquilino_personale.yaml`](examples/coinquilino_personale.yaml). Per tornare indietro:
+`character: alessio`.
+
 ### Parlare da Home Assistant
 
 Tutto quello che Home Assistant vuole far dire al personaggio passa dall'evento `coinquilino_say`

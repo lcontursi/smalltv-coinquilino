@@ -84,6 +84,7 @@ def test_showcase_keeps_drawing_and_yesterday_diary(make_app, cube):
     voci = app._vetrina()["voci"]
     assert voci[0]["testo"] == "Dal mio diario di ieri: Caro diario, oggi pioggia."
     assert voci[-1]["tipo"] == "disegno"
+    voci[0]["scade"] = time.time() + 3600          # il diario di ieri vale fino alle 13: il test non dipende dall'ora
     for x in voci:
         x["t"] -= 3600
     first = app._f_vetrina()

@@ -138,6 +138,8 @@ I nomi dei tipi di chiacchiera (`chatter_day_max`, `voice_kinds`) sono quelli de
 | `state_sensor` | `sensor.<nome>_stato` | umore, ricordi, idee… per la plancia |
 | `cost_sensor` | `sensor.<istanza>_costo_api` | spesa delle API del mese |
 | `preview` | nessuna | percorso PNG per l'anteprima del cubo |
+| `display` | `cube` | `panel` = nessun cubo: il personaggio vive in una plancia (3.8) |
+| `say_events` | `true` | `false` = ignora i `coinquilino_say` senza `cube`/`instance` (3.8) |
 
 ## Chat, Telegram, voce, comandi, foto
 

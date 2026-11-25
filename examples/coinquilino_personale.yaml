@@ -13,7 +13,7 @@ host: 192.168.1.50                     # IP del SmallTV con glimmer + canale Pix
 #                                      # se lo scrivi qui, tra virgolette: "0123"
 
 # ------------------------------------------------------------------ chi abita in casa
-character: alessio                     # alessio | bandit
+character: alessio                     # alessio | bandit | pagine (vedi in fondo)
 owner: Zio Mario                       # come il personaggio chiama la persona principale
 owner_entity: person.mario             # la sua entita' persona
 presence: [person.mario]               # Claude si usa solo se almeno una di loro e' in casa
@@ -164,6 +164,8 @@ feeds:                                 # notizie: feed RSS, ognuno con la sua et
 # ------------------------------------------------------------------ plancia (1.6)
 # state_sensor: sensor.alessio_stato   # umore, ricordi, azioni, idee... (vedi examples/plancia.yaml)
 # preview: /homeassistant/www/coinquilino.png   # anteprima del cubo per la plancia (facoltativa)
+# display: cube                        # 3.8: panel = nessun cubo, il personaggio vive nella plancia
+# say_events: true                     # 3.8: false = ignora i coinquilino_say senza cube/instance
 
 # ------------------------------------------------------------------ cameretta, schermate, casa (2.0)
 # scenes: true                         # la cameretta cambia ogni giorno (stagione, calendario, mensola)
@@ -230,3 +232,42 @@ feeds:                                 # notizie: feed RSS, ognuno con la sua et
                                        # luna, stelle, lui che dorme; cambia una volta al minuto)
                                        # glimmer = il quadrante notturno di glimmer
                                        # off = la cameretta scurita (night_dim)
+
+# ------------------------------------------------------------------ il cubo a pagine (3.7)
+# Con `character: pagine` il cubo non ha un personaggio: mostra pagine informative in stile unico
+# (fondo scuro, giallo, font Inter) che girano da sole: principale (prossimo allenamento, meteo,
+# conti alla rovescia, una riga di consigli), pallavolo, meteo dei 7 giorni, cielo (la sera), aerei
+# sopra casa (solo quando ce n'e' uno), "Lo sapevi?", avvisi di pioggia o vento, "Manca poco" e la
+# musica. Non chiacchiera e non chiama Claude, tranne la curiosita' del giorno (una chiamata la
+# scrive, una seconda controlla che sia vera; frasi pronte se la chiave manca o il controllo la boccia). Le foto dell'album restano come sono,
+# i comandi alla casa e la chat funzionano come sempre. Il quadrante della notte e' suo.
+# Alessio resta com'e': basta tornare a `character: alessio`.
+# pagine:
+#   city: Bologna                      # la scritta del meteo (senza: `city` qui sopra)
+#   page_seconds: 20                   # quanto resta ogni pagina (almeno 6)
+#   brightness: 0.7                    # luminosita' di tutte le pagine (1 = piena; la notte ha il suo quadrante)
+#   photo_every_rounds: 2              # una foto dell'album (cornice di sempre) ogni 2 giri; 0 = mai
+#   pages: [principale, pallavolo, meteo_settimana]    # il giro di base (anche: cielo, aerei, sapevi,
+#                                      # manca_poco, che compaiono da sole quando servono)
+#   sapevi_every: 3                    # "Lo sapevi?" ogni 3 giri (1 = a ogni giro, senza "Manca poco")
+#   topics: [musica, serie TV]         # i temi della curiosita': uno al giorno, a rotazione
+#   echo: media_player.echo_camera     # chi suona: appena parte la musica compare la pagina musica
+#   music_grace_seconds: 20            # dopo la pausa o la fine del brano la musica resta ancora 20 secondi
+#   volley:                            # gli allenamenti: "giorno SQUADRA inizio-fine" (lun mar mer gio ven sab dom)
+#     - "lun U12 16:00-17:00"          # la squadra col numero piu' alto e' gialla, le altre azzurre
+#     - "mar U14 18:00-19:00"
+#     - "ven U12 16:00-17:00"
+#     - "ven U14 17:00-18:00"
+#   practice:                          # il conto grande in basso a sinistra (barra da `start` a `date`)
+#     label: Prova pratica
+#     date: "2027-05-10"
+#     start: "2026-11-10"
+#     icon: vespa                      # albero | palla | vespa | sole | libro | stella
+#   countdowns:                        # in basso a destra, a rotazione, e in "Manca poco"
+#     - {name: Natale, date: "12-25", icon: albero}       # MM-DD = ogni anno (compare 60 giorni prima)
+#     - {name: Vacanze, date: "12-21", icon: sole}
+#     - {name: Gita, date: "2027-04-20", icon: stella, da: "2027-03-01"}   # AAAA-MM-GG = una volta;
+#                                                          # giorni: 30 = lunghezza della barra, mostra_da: 90
+#   tips:                              # le righe in fondo alla principale (dopo meteo e secondo impegno)
+#     - "Slalom: guarda avanti"
+#     - "Casco allacciato, sempre"

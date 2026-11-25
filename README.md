@@ -207,6 +207,25 @@ own sensor (`sensor.<instance>_dice`). To make one specific cube talk, fire the 
 
 `text` is said as is; `about` lets Claude write it in the character's voice.
 
+### A character without a cube
+
+`display: panel` runs an instance with no cube at all (no `host`): the character lives on a
+dashboard — its sentences (`sensor.<instance>_dice`), its chat, Telegram and, with `preview`, a
+picture refreshed every 30 seconds. With two instances, `say_events: false` on one of them makes
+`coinquilino_say` events without `cube:` reach only the other. See
+[`examples/apps.yaml`](examples/apps.yaml).
+
+### Pages mode (no character)
+
+Set `character: pagine` and the cube stops being a roommate: it shows a few information pages in
+one clean style, rotating by themselves — next volleyball practice, weather now and for the week,
+countdowns with bars, the evening sky, planes overhead, a fact of the day, rain and wind alerts, and
+the music playing on a chosen speaker. It never chats, calls Claude twice a day at most (the fact of
+the day and a fact-check of it, with a built-in list as fallback), keeps the photo album as it is and has its own night
+clock. Timetable, countdowns and tips live in the `pagine:` block of your settings file; see
+[`examples/coinquilino_personale.yaml`](examples/coinquilino_personale.yaml). Go back with
+`character: alessio`.
+
 ### Talking from Home Assistant
 
 Everything Home Assistant wants the character to say goes through the `coinquilino_say` event

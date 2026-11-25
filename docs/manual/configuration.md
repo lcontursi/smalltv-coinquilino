@@ -137,6 +137,8 @@ The names used for chatter kinds (`chatter_day_max`, `voice_kinds`) are the ones
 | `state_sensor` | `sensor.<name>_stato` | mood, memories, ideas… for the dashboard |
 | `cost_sensor` | `sensor.<instance>_costo_api` | API spending this month |
 | `preview` | none | PNG path for a live preview of the cube |
+| `display` | `cube` | `panel` = no cube: the character lives on a dashboard (3.8) |
+| `say_events` | `true` | `false` = ignore `coinquilino_say` without `cube`/`instance` (3.8) |
 
 ## Chat, Telegram, voice, commands, photos
 

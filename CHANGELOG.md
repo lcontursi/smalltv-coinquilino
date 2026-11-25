@@ -1,5 +1,41 @@
 # Changelog
 
+## 3.8.0
+
+- **A character without a cube: `display: panel`.** An instance can run with no `host`: it never
+  talks to a cube (no frames, channels or night hand-over) and only draws for the dashboard preview
+  (`preview`, every 10 s; nothing at all without it). Sentences, chat, Telegram, memory and home
+  commands work as usual. Together with a `character: pagine` cube this gives two instances: the
+  character on the dashboard, the pages on the cube.
+- **`say_events: false`**: the instance ignores `coinquilino_say` events that name no `cube`/`instance`,
+  so with two instances an automation's sentence is written (and paid) once.
+- Example of the two instances in `examples/apps.yaml`.
+
+## 3.7.0
+
+- **A second look for the cube: `character: pagine`.** No character, no chatter: nine information pages
+  in one style (dark background, one yellow accent, Inter font, two columns) that rotate on their own.
+  Alessio is untouched: switch back with `character: alessio`.
+  - *Main* (next volleyball practice, weather, practice-exam countdown with a bar, a rotating countdown
+    with its icon, a footer line that rotates between weather comment, second commitment and tips),
+    *Volleyball* (today/tomorrow and the week, from a fixed timetable in the settings), *7-day weather*
+    (min–max bars on a common scale, one-line comment from rules), *Sky* (evening: sunset or sunrise, moon
+    phase computed locally, sun arc), *Planes overhead* (only when one is, with route and a little radar),
+    *Did you know?* (one fact a day on chosen topics: one short Claude call writes it, a second one fact-checks it;
+    a built-in list when there is no key or the check says no), *Alert* (rain or gusts in the next hours, 20 minutes once per event, tied to the next
+    commitment; one per episode, not every hour while it rains, and never "in 60 minutes" while it is
+    already raining), *Coming up* (up to four countdowns with bars) and *Music*.
+  - **Rotation**: a queue of turns, each page once per round; *Did you know?* and *Coming up* in
+    alternate rounds; music, alerts and planes overhead jump the queue.
+  - **Music mode**: when the configured Echo (`pagine.echo`, not Spotify: the account may be shared)
+    plays, the music page (cover, title, artist, progress, next commitment) takes over until it stops;
+    after a pause or the end of a song it stays for `music_grace_seconds` (20).
+  - **Night clock** in the same style (big dim-yellow time, date, real moon phase, first commitment).
+  - **Photos keep their frame** and are part of the rotation (one every `photo_every_rounds` rounds,
+    no daily cap); all pages are dimmed (`brightness`, 0.7) so the cube doesn't distract. Chat answers show as a big-text page; the channel is renewed every 90 s
+    (`hold_s` 120).
+  - Weather forecast asks 7 days ahead in this mode (4 otherwise). New file `pagine.py` and the Inter font
+    (OFL). Every option is in `examples/coinquilino_personale.yaml`.
 ## 3.6.0
 
 - **Planes: where from and where to.** Routes come from adsbdb (the adsb.lol route service answers

@@ -21,7 +21,9 @@ README in due lingue (`README.md` inglese, `README.it.md` italiano).
   e (2.0) schermate a tutto cubo (`settimana`, `schermata_casa`, `schermata_consumi`).
 - `meteo.py` (2.0) — i giorni di Open-Meteo (7 passati, oggi, 3 dopo) e le frasi di confronto.
   Con `past_days` l'indice 0 di `daily` NON è oggi: usare `meteo.oggi_i` / `self._giorni()`.
-- `fonts/` — Fredoka e Silkscreen (OFL).
+- `pagine.py` (3.7) — il cubo a pagine (`character: pagine`): stile Inter, nove pagine 240×200, calcoli puri
+  (orari, conti, luna, avvisi). In `coinquilino.py` i metodi `_pg_*`; niente chiacchiere in questa modalità.
+- `fonts/` — Fredoka, Silkscreen e Inter (OFL).
 - `examples/` — `apps.yaml`, `coinquilino_personale.yaml` (tutte le opzioni documentate, con
   valori finti), `plancia.yaml` (plancia di HA).
 - `firmware/` — patch di glimmer (base Avinava/glimmer `bf7fba4`) e istruzioni.

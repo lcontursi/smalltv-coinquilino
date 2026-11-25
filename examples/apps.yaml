@@ -15,3 +15,21 @@ coinquilino:
 #   character: bandit
 #   chat_entity: input_text.parla_con_bandit
 #   voice_player: media_player.cucina
+
+# 3.8: un personaggio senza cubo, che vive nella plancia (frasi, chat, anteprima), insieme a un
+# cubo a pagine. La chat e Telegram restano al personaggio; il cubo non li ascolta.
+# coinquilino:                         # tiene memoria.json e sensor.alessio_dice
+#   module: coinquilino
+#   class: Coinquilino
+#   display: panel                     # nessun cubo: niente host
+#   character: alessio
+#   preview: /homeassistant/www/coinquilino.png
+# cubo:
+#   module: coinquilino
+#   class: Coinquilino
+#   character: pagine
+#   chat_entity: ""                    # nessuna chat
+#   telegram_chats: {}                 # niente Telegram
+#   say_events: false                  # coinquilino_say solo con cube: cubo
+#   preview: ""
+

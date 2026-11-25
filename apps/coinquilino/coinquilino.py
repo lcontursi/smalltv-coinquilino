@@ -57,12 +57,13 @@ import feste
 import hamcp
 import foto
 import grafici
+import pagine
 import mente
 import meteo
 
-CHARACTERS = {"bandit": bandit, "alessio": alessio}
+CHARACTERS = {"bandit": bandit, "alessio": alessio, "pagine": pagine}
 
-VERSION = "3.6.0"
+VERSION = "3.8.0"
 
 FONT_URL = ("https://raw.githubusercontent.com/google/fonts/main/ofl/silkscreen/"
             "Silkscreen-Regular.ttf")
@@ -78,6 +79,7 @@ CLOUDY = {"cloudy", "partlycloudy", "fog", "lightning", "snowy", "windy-variant"
 GOOD = {"sunny", "clear-night", "partlycloudy"}
 
 PAGE_SECS = 4.5          # secondi per pagina della nuvoletta
+PG_PAGE_SECS = 8.0       # (3.7) le risposte sul cubo a pagine: caratteri grandi, piu' tempo per leggere
 TALK_SECS = 2.5          # la bocca si muove all'inizio di ogni pagina
 
 # Nei testi: {owner} = come il personaggio chiama la persona principale (es. "Zio Mario"),
@@ -459,7 +461,10 @@ class Coinquilino(hass.Hass):
     def initialize(self):
         self.inst = getattr(self, "name", None) or "coinquilino"     # nome dell'istanza in apps.yaml
         a = self.cfg = self._settings()
-        if not a.get("host"):
+        # 3.8: display: panel = nessun cubo; il personaggio vive nella plancia (frasi, chat, anteprima)
+        self.panel = str(a.get("display") or "cube").lower() == "panel"
+        self.say_events = bool(a.get("say_events", True))   # 3.8: coinquilino_say senza destinatario
+        if not a.get("host") and not self.panel:
             self.log("manca 'host' (l'IP del cubo): mettilo nel file personale o nell'istanza "
                      "in apps.yaml", level="ERROR")
             return
@@ -469,7 +474,7 @@ class Coinquilino(hass.Hass):
         self.city = a.get("city", "casa")
         self.about_owner = a.get("about_owner", "")
         self.local_feast = a.get("local_feast")              # es. {from: "08-24", to: "08-26", name: ...}
-        self.host = a["host"]
+        self.host = a.get("host") if not self.panel else None
         self.token = str(a.get("token") or "").strip()      # tra virgolette nel file: "0123" non e' 123
         self.auth_warned = False
         self.weather_entity = a.get("weather")
@@ -547,6 +552,8 @@ class Coinquilino(hass.Hass):
         # 3.5: altre schermate (DA, CV)
         mp = a.get("media_players") or []                     # senza: tutti i media_player
         self.media_players = [mp] if isinstance(mp, str) else list(mp)
+        if a.get("character") == "pagine" and (a.get("pagine") or {}).get("echo"):
+            self.media_players = [a["pagine"]["echo"]]     # 3.7: solo l'Echo della stanza, non Spotify
         de = a.get("door_entities") or []                     # senza: binary_sensor porta/finestra/movimento
         self.door_ents = [de] if isinstance(de, str) else list(de)
         ae = a.get("activity_entities") or []                 # es. i passi del telefono: solo se indicati
@@ -643,11 +650,22 @@ class Coinquilino(hass.Hass):
                      f"(possibili: {', '.join(CHARACTERS)})", level="WARNING")
             self.char_name = "alessio"
         self.char = CHARACTERS[self.char_name]
+        self.pagine = self.char is pagine                       # 3.7: il cubo a pagine
+        self.pg = pagine.Cfg(a.get("pagine"))
+        self._pg_hold_at = 0.0
+        self._pg_cache = (None, None)
+        self._pg_music = None                                   # ultima volta che l'Echo suonava
+        self._pg_avvisi = {}                                    # chiave dell'avviso -> fino a quando
+        self._pg_turno = None                                   # {nome, fino}: la pagina del giro adesso
+        self._pg_coda = []                                      # le pagine che restano in questo giro
+        self._pg_giri = 0                                       # giri completati (consigli e conti a rotazione)
+        self._pg_foto = None                                    # (nome, immagine) della foto di questo turno
+        self._pg_ultima = None                                  # la pagina mandata per ultima (saturazione)
         # sensore con l'ultima frase (uno per istanza se ci sono piu' cubi)
         self.sensor = a.get("sensor") or (f"sensor.{self.char_name}_dice" if self.inst == "coinquilino"
                                           else f"sensor.{self.inst}_dice")
-        self.wait_text = a.get("wait_text") or {"alessio": "arriva Alessio...",
-                                               "bandit": "arriva la tua B4..."}.get(self.char_name, "arriva...")
+        self.wait_text = a.get("wait_text") or {"alessio": "arriva Alessio...", "bandit": "arriva la tua B4...",
+                                               "pagine": "un attimo..."}.get(self.char_name, "arriva...")
         self._persona_tpl = a.get("persona") or PERSONAS.get(self.char_name, PERSONA_ALESSIO)
         self.family = a.get("family") or ""
 
@@ -738,6 +756,8 @@ class Coinquilino(hass.Hass):
         self.leaving = []                   # 2.1: [(entita', nome)] usciti insieme, una sola frase
 
         self.font_path = self._ensure_font()
+        if self.pagine:
+            pagine.usa_font(self.font_path)
         self.draw_lock = threading.Lock()
         self.say_lock = threading.Lock()
 
@@ -808,16 +828,20 @@ class Coinquilino(hass.Hass):
         self._preview_wait = None           # 3.5.1: fotogramma da salvare appena passano i 30 secondi
         self.run_every(self._publish_state, "now+35", 300)
         self.run_every(self._bg, "now+10", 15 * 60, job="_weather")
-        self.run_every(self._bg, "now+40", 60 * 60, job="_news")
-        self.run_every(self._random, "now+120", 5 * 60)
-        self.run_every(self._filler, "now+90", 60)
-        self.run_every(self._bg, "now+15", 20, job="_speak")
+        if self.pagine:
+            self.run_every(self._bg, "now+50", 30 * 60, job="_pg_curio")    # la curiosita' del giorno
+        else:
+            self.run_every(self._bg, "now+40", 60 * 60, job="_news")
+            self.run_every(self._random, "now+120", 5 * 60)
+            self.run_every(self._filler, "now+90", 60)
+            self.run_every(self._bg, "now+15", 20, job="_speak")
         self.run_every(self._bg, "now+25", 60, job="_planes")
         self.run_every(self._daily, "now+30", 60)
         self.run_every(self._reminders, "now+45", 30)
         if self.todo_lists or self.calendars:
             self.run_every(self._bg, "now+60", 120, job="_agenda")
-        self.run_every(self._spontaneous_turn, "now+55", 600)
+        if not self.pagine:
+            self.run_every(self._spontaneous_turn, "now+55", 600)
         self.album = None
         if self.photos_on:
             try:
@@ -839,7 +863,8 @@ class Coinquilino(hass.Hass):
             if self.tg_chats and not self.photo_inbox:
                 self.log("foto da Telegram: non vedo la cartella di Home Assistant (/homeassistant); "
                          "indica photo_inbox nelle impostazioni", level="WARNING")
-        self.run_every(self._bg, "now+50", 60, job="_night_job")
+        if not self.pagine and not self.panel:
+            self.run_every(self._bg, "now+50", 60, job="_night_job")
         for ent, voce in ((self.feedback_up, "su"), (self.feedback_down, "giu")):
             if ent:
                 self.listen_state(self._feedback, ent, voce=voce)
@@ -856,7 +881,8 @@ class Coinquilino(hass.Hass):
                 self.listen_state(self._tg_entity, self.tg_event, attribute="all")
         # da Home Assistant: Strumenti per sviluppatori > Eventi > coinquilino_say
         self.listen_event(self._say_event, "coinquilino_say")
-        self.log(f"coinquilino {VERSION} pronto ({self.char_name}): cubo {self.host}, persone {persons}, "
+        dove = "pannello" if self.panel else f"cubo {self.host}"
+        self.log(f"coinquilino {VERSION} pronto ({self.char_name}): {dove}, persone {persons}, "
                  f"battute da Claude {'SI' if self.api_key else 'NO (frasi fisse)'}"
                  + (f" (al massimo {self.claude_per_hour}/ora, {self.claude_per_day}/giorno)"
                     if self.api_key else "")
@@ -1026,8 +1052,8 @@ class Coinquilino(hass.Hass):
         return "paid" if self.api_key and (kind in CLAUDE_KINDS or kind == "chat") else "free"
 
     def add_fact(self, kind, **data):
-        """Mette in coda una cosa da dire (non di notte)."""
-        if self._is_night():
+        """Mette in coda una cosa da dire (non di notte). Il cubo a pagine non chiacchiera."""
+        if self._is_night() or self.pagine:
             return
         if any(f["kind"] == kind and (kind in TIMER_KINDS or f.get("key") == data.get("key"))
                for f in self.queue):
@@ -1146,7 +1172,7 @@ class Coinquilino(hass.Hass):
                 "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,"
                          "wind_gusts_10m_max,precipitation_sum,weather_code,sunrise,sunset",
                 # 2.0: anche la settimana passata, per i confronti (meteo.py)
-                "past_days": 7, "forecast_days": 4})
+                "past_days": 7, "forecast_days": 7 if self.pagine else 4})
             r.raise_for_status()
             w = self.forecast = r.json()
         except Exception as e:
@@ -1933,6 +1959,8 @@ class Coinquilino(hass.Hass):
         now = time.time()
         if nuove:
             return self._photo_show(self.album.apri(nuove[-1]), nuove[-1])
+        if self.pagine:
+            return                                 # 3.7: nel cubo a pagine le foto girano con le pagine
         busy = (self.queue or self.photo
                 or self._talking(now)
                 or self._house_empty())
@@ -3449,6 +3477,8 @@ class Coinquilino(hass.Hass):
         3.5 (CX) urgent: true (o il livello: info | avviso | urgente | ok) mostra la frase a tutto cubo,
         con title e una fascia colorata, per seconds secondi (show_minutes se non indicato)."""
         target = data.get("cube") or data.get("instance")
+        if not target and not self.say_events:
+            return                                  # 3.8: senza destinatario va solo all'altra istanza
         if target and target != self.inst:
             return                                  # e' per un altro cubo
         now = time.time()
@@ -4233,6 +4263,8 @@ class Coinquilino(hass.Hass):
         return [r[:w].ljust(w, ".") for r in rows]
 
     def _show_channel(self, hold=None):
+        if self.panel:
+            return                          # 3.8: nessun cubo
         if self.night_handed == "ok":
             return                          # di notte il cubo resta sul quadrante di glimmer
         if getattr(self, "fail", 0) >= 3:
@@ -4240,6 +4272,9 @@ class Coinquilino(hass.Hass):
         try:
             if hold is None:
                 hold = min(60, int(len(self.msg["pages"]) * PAGE_SECS * 2) + 2) if self.msg else 0
+            if self.pagine and not (self.night_clock == "alessio" and self._is_night()):
+                hold = 120                  # 3.7: il cubo a pagine resta su Pixel (si rinnova ogni 90 s)
+                self._pg_hold_at = time.time()
             requests.post(f"http://{self.host}/api/channel", json={"name": "Pixel", "hold_s": hold},
                           headers=self._headers(), timeout=5)
             self.next_at = 0
@@ -4857,6 +4892,8 @@ class Coinquilino(hass.Hass):
         passa dopo deve poter leggere tutto (12/11, prima una frase lunga spariva dopo un minuto)."""
         if m.get("life"):
             return m["life"]                               # 3.5 (CX): la durata chiesta dall'avviso
+        if self.pagine and m.get("card") is None and m.get("screen") is None:
+            return max(45.0, len(m["pages"]) * PG_PAGE_SECS + 25)      # 3.7: una risposta resta un minuto
         if m.get("card") is not None or m.get("screen") is not None:
             return max(self.card_secs, self.show_minutes * 60)
         return max(self.show_minutes * 60, len(m["pages"]) * PAGE_SECS * 2 + 30)
@@ -4872,8 +4909,9 @@ class Coinquilino(hass.Hass):
             self.msg = None
             return "", False, False
         n = len(m["pages"])
-        i = int(age // PAGE_SECS) % n
-        talking = age < n * PAGE_SECS * 2 and (age % PAGE_SECS) < TALK_SECS
+        ps = PG_PAGE_SECS if self.pagine else PAGE_SECS
+        i = int(age // ps) % n
+        talking = age < n * ps * 2 and (age % ps) < TALK_SECS
         return m["pages"][i], talking, i < n - 1
 
     # ================================================================== cubo
@@ -4887,6 +4925,10 @@ class Coinquilino(hass.Hass):
             part = part.point(self.lut)
         if dim and self.night_dim < 1 and self._is_night():
             part = ImageEnhance.Brightness(part).enhance(self.night_dim)
+        if self.panel:
+            return True                     # 3.8: nessun cubo, conta solo l'anteprima
+        if dim and self.pagine and self.pg.luce < 1:
+            part = ImageEnhance.Brightness(part).enhance(self.pg.luce)   # 3.7: il cubo a pagine non deve distrarre
         r = self._cubo.post(f"http://{self.host}/frame",
                           params={"x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0},
                           files={"frame": ("f.bin", to_rgb565(part), "application/octet-stream")},
@@ -4896,6 +4938,351 @@ class Coinquilino(hass.Hass):
             return False
         r.raise_for_status()
         return True
+
+    # ================================================================== il cubo a pagine (3.7)
+    # character: pagine. Niente personaggio e niente chiacchiere: pagine informative (pagine.py) che
+    # girano ogni `page_seconds`; la musica dell'Echo e gli avvisi passano davanti a tutto.
+    @staticmethod
+    def _pg_testo_impegno(e):
+        """'16:00 · allenamento U12' (oggi), 'Domani 18:00 · allenamento U14', 'Lunedì 16:00 · ...'."""
+        quando = "" if e["quando"] == "Oggi" else e["quando"] + " "
+        return f"{quando}{pagine.hhmm(e['inizio'])} · allenamento {e['squadra']}"
+
+    def _pg_night(self, now):
+        """Il primo impegno dopo adesso, per il quadrante della notte."""
+        e = pagine.prossimi(self.pg.volley, now, 1)
+        if not e:
+            return {}
+        return {"etichetta": e[0]["quando"].upper(),
+                "testo": f"{pagine.hhmm(e[0]['inizio'])} · allenamento {e[0]['squadra']}"}
+
+    def _pg_img(self, page):
+        """Il fotogramma di adesso: una risposta in chat, oppure la pagina del giro. Si ridisegna
+        solo se i dati cambiano (la musica e gli avvisi cambiano piu' spesso)."""
+        now = datetime.now()
+        if page:
+            nome, dati = "testo", {"t": page}
+        else:
+            nome, dati = self._pg_pagina(now)
+        key = (nome, repr(dati))
+        if self._pg_cache[0] != key:
+            try:
+                if nome == "testo":
+                    img = pagine.testo(dati["t"])
+                elif nome == "foto":
+                    img = pagine.foto(dati["img"])
+                else:
+                    img = getattr(pagine, nome)(dati)
+            except Exception as e:                        # una pagina che non si disegna non ferma il cubo
+                self.log(f"pagina {nome}: {e}", level="WARNING")
+                img = pagine.render()
+            self._pg_cache = (key, img)
+        self._pg_ultima = nome
+        return self._pg_cache[1]
+
+    PG_PAGINE = ("principale", "pallavolo", "meteo_settimana", "cielo", "sapevi", "manca_poco")
+
+    def _pg_pagina(self, now):
+        """(nome della funzione di pagine, dati). Prima la musica, poi un avviso, poi un aereo sopra
+        casa; altrimenti il giro: ogni pagina resta page_seconds, poi la successiva nella coda."""
+        m = self._pg_musica(now)
+        if m:
+            return "musica", m
+        a = self._pg_avviso(now)
+        if a:
+            return "avviso", a
+        ae = self._pg_sicuri("aerei", now)
+        if ae:
+            return "aerei", ae
+        t = time.time()
+        tur = self._pg_turno
+        if tur is not None and t < tur["fino"]:
+            d = self._pg_sicuri(tur["nome"], now)
+            if d is not None:
+                return tur["nome"], d
+        for _ in range(16):                       # al massimo due giri a vuoto
+            if not self._pg_coda:
+                self._pg_giri += 1
+                self._pg_coda = self._pg_giro()
+            nome = self._pg_coda.pop(0)
+            if nome == "foto":                    # la foto si sceglie una volta, all'inizio del turno
+                self._pg_foto = self._pg_scegli_foto()
+            d = self._pg_sicuri(nome, now)
+            if d is not None:
+                self._pg_turno = {"nome": nome, "fino": t + self.pg.page_s}
+                return nome, d
+        return "principale", self._pg_sicuri("principale", now) or {}
+
+    def _pg_giro(self):
+        """Le pagine di un giro: quelle di base, il cielo (la sera, se c'e'), e a giri alterni
+        "Lo sapevi?" e "Manca poco". Le pagine senza dati si saltano quando arriva il loro turno."""
+        base = [n for n in (self.pg.pages or ["principale", "pallavolo", "meteo_settimana"]) if n in self.PG_PAGINE]
+        giro = (base or ["principale"]) + [n for n in ("cielo",) if n not in base]
+        ogni = self.pg.sapevi_every
+        if self._pg_giri % ogni == 0 and "sapevi" not in giro:
+            giro.append("sapevi")
+        elif (ogni == 1 or self._pg_giri % ogni == 1) and "manca_poco" not in giro:
+            giro.append("manca_poco")
+        if self.album and self.pg.foto_ogni and self._pg_giri % self.pg.foto_ogni == 0:
+            giro.insert(1, "foto")                # dopo la principale, con la cornice di sempre
+        return giro
+
+    def _pg_scegli_foto(self):
+        """La prossima foto dell'album (a giro), o None. Nel cubo a pagine le foto sono parte del giro:
+        niente tetto al giorno, l'album e' fatto per essere guardato."""
+        try:
+            nxt = self.album.prossima() if self.album else None
+        except OSError as e:
+            self.log(f"foto: {e}", level="WARNING")
+            return None
+        if nxt:
+            self._L("SAY", "free", "chatter", "photo.show", nxt[0])
+        return nxt
+
+    def _pg_sicuri(self, nome, now):
+        try:
+            return self._pg_dati(nome, now)
+        except Exception as e:                    # una fonte rotta non ferma il giro
+            self.log(f"pagina {nome}: {e}", level="WARNING")
+            return None
+
+    def _pg_dati(self, nome, now, ciclo=None):
+        """I dati di una pagina, o None se adesso non c'e' niente da mostrare."""
+        oggi = now.date()
+        cfg = self.pg
+        ciclo = self._pg_giri if ciclo is None else ciclo
+        if nome == "principale":
+            cond, temp = self._weather_now()
+            conti = pagine.conti(cfg, oggi)
+            return {"volley": pagine.prossimi(cfg.volley, now, 1),
+                    "meteo": {"citta": cfg.city or self.city, "temp": temp, "pioggia": self._pg_pioggia(now),
+                              "tipo": pagine.tipo_condizione(cond)},
+                    "prova": pagine.prova(cfg, oggi),
+                    "conto": conti[ciclo % len(conti)] if conti else None,
+                    "riga": self._pg_riga(now, ciclo)}
+        if nome == "pallavolo":
+            if not cfg.volley:
+                return None
+            return {"prossimi": pagine.prossimi(cfg.volley, now, 2),
+                    "settimana": pagine.settimana_volley(cfg.volley, now),
+                    "colori": pagine.colori_squadre(cfg.volley), "riga": pagine.doppio(cfg.volley, now)}
+        if nome == "meteo_settimana":
+            if not self.forecast:
+                return None
+            gg, i = self._giorni()
+            pross = [g for g in gg[i:i + 7] if g["data"]]
+            if len(pross) < 3:
+                return None
+            return {"citta": cfg.city or self.city,
+                    "giorni": [{"etichetta": meteo.BREVI[g["data"].weekday()].upper(),
+                                "tipo": pagine.tipo_giorno(g), "tmax": g["tmax"], "tmin": g["tmin"]}
+                               for g in pross],
+                    "riga": pagine.commento_meteo(gg, i, oggi)}
+        if nome == "cielo":
+            if not self.forecast or self._is_night():
+                return None
+            gg, i = self._giorni()
+            g = gg[i]
+            if not (g["alba"] and g["tramonto"]) or now < g["tramonto"] - timedelta(hours=3):
+                return None
+            dopo = gg[i + 1]["alba"] if i + 1 < len(gg) else None
+            return {"ora": now, "alba": g["alba"], "tramonto": g["tramonto"], "alba_dopo": dopo}
+        if nome == "aerei":
+            if time.time() >= self.plane_until:
+                return None
+            vicini = [a for a in self.planes if a["km"] <= self.overhead_km and (a["alt_m"] or 0) < 12500]
+            if not vicini:
+                return None
+            a = vicini[0]
+            da, a_ = a.get("route") or (None, None)
+            nome_ = " · ".join(x for x in (aerei.compagnia(a.get("flight")), aerei.tipo(a.get("type"))) if x)
+            return {"alt_m": a["alt_m"], "nome": nome_ or a.get("flight") or "Un aereo", "da": da, "a": a_,
+                    "n": len(self.planes), "raggio_km": self.plane_radius,
+                    "punti": [(x.get("dx", 0), x.get("dy", 0), x is a) for x in self.planes]}
+        if nome == "sapevi":
+            testo = self._pg_curio_oggi()
+            if not testo:
+                return None
+            return {"testo": testo, "domani": pagine.tema_del_giorno(cfg.topics, oggi, 1)}
+        if nome == "foto":
+            if not self._pg_foto:
+                return None
+            return {"nome": self._pg_foto[0], "img": self._pg_foto[1]}
+        if nome == "manca_poco":
+            voci = pagine.conti(cfg, oggi)
+            pr = pagine.prova(cfg, oggi)
+            if pr:
+                voci.append(pr)
+            voci.sort(key=lambda c: c["giorni"])
+            return {"conti": voci[:4]} if voci else None
+        return None
+
+    def _pg_pioggia(self, now):
+        """La probabilita' di pioggia di quest'ora (Open-Meteo), altrimenti il massimo di oggi."""
+        w = self.forecast
+        if not w:
+            return None
+        try:
+            h = w["hourly"]
+            i = h["time"].index(now.strftime("%Y-%m-%dT%H:00"))
+            return int(h["precipitation_probability"][i] or 0)
+        except (KeyError, ValueError, IndexError, TypeError):
+            try:
+                gg, i = self._giorni()
+                return int(gg[i]["pioggia"] or 0)
+            except (KeyError, IndexError, TypeError):
+                return None
+
+    def _pg_riga(self, now, ciclo):
+        """La riga in fondo alla principale, a rotazione: il tempo, il secondo impegno, i consigli."""
+        righe = []
+        if self.forecast:
+            gg, i = self._giorni()
+            c = pagine.commento_meteo(gg, i, now.date())
+            if c:
+                righe.append(c)
+        pr = pagine.prossimi(self.pg.volley, now, 2)
+        if len(pr) > 1:
+            righe.append(self._pg_testo_impegno(pr[1]))
+        righe += self.pg.tips
+        return righe[ciclo % len(righe)] if righe else ""
+
+    def _pg_posizione(self, at, fino=None):
+        """(posizione, durata) del brano in secondi; la posizione avanza da quando l'Echo l'ha detta."""
+        try:
+            pos, dur = float(at.get("media_position")), float(at.get("media_duration"))
+        except (TypeError, ValueError):
+            return None, None
+        agg = at.get("media_position_updated_at")
+        if agg:
+            try:
+                d = datetime.fromisoformat(str(agg).replace("Z", "+00:00"))
+                pos += max(0.0, (fino or time.time()) - d.timestamp())
+            except ValueError:
+                pass
+        return min(pos, dur), dur
+
+    def _pg_musica(self, now):
+        """La pagina musica finche' l'Echo suona; dopo una pausa resta per music_grace_seconds."""
+        e, at = self._media_ora()
+        t = time.time()
+        if e:
+            self._pg_music = {"t": t, "at": at}
+            pausa = False
+        elif self._pg_music and t - self._pg_music["t"] < self.pg.music_grace:
+            at, pausa = self._pg_music["at"], True
+        else:
+            return None
+        pos, dur = self._pg_posizione(at, self._pg_music["t"] if pausa else None)
+        av = self._pg_avviso(now)
+        if av:
+            riga = ("Pioggia " if av["tipo"] == "pioggia" else "Vento forte ") + pagine.tra(av["tra_min"]).lower()
+        else:
+            pr = pagine.prossimi(self.pg.volley, now, 1)
+            riga = self._pg_testo_impegno(pr[0]) if pr else ""
+        return {"titolo": at.get("media_title") or "", "artista": at.get("media_artist") or "",
+                "sorgente": at.get("app_name") or at.get("source") or at.get("media_album_name") or "",
+                "copertina": self._copertina(at.get("entity_picture")),
+                "pos": None if pos is None else int(pos // 3 * 3), "dur": dur,
+                "battito": 0 if pausa else int(t) % 4, "in_pausa": pausa, "riga": riga}
+
+    def _pg_avviso(self, now):
+        """Pioggia o raffiche nelle prossime ore: la pagina resta 20 minuti, una volta per evento."""
+        if not self.forecast or self._is_night():
+            return None
+        a = pagine.avviso_meteo(self.forecast, now)
+        if not a:
+            return None
+        t = time.time()
+        fine = self._pg_avvisi.get(a["chiave"])
+        if fine is None:
+            self._pg_avvisi = {k: v for k, v in self._pg_avvisi.items() if v > t - 6 * 3600}
+            if any(k.startswith(a["tipo"]) and v > t - 4 * 3600 for k, v in self._pg_avvisi.items()):
+                return None                       # stesso episodio (piove a lungo): gia' avvisato
+            fine = self._pg_avvisi[a["chiave"]] = t + 20 * 60
+        if t >= fine:
+            return None
+        d = dict(a, consiglio="Ombrello!" if a["tipo"] == "pioggia" else "Giacca e casco!",
+                 resta_min=max(1, math.ceil((fine - t) / 60)))
+        e = pagine.prossimi(self.pg.volley, now, 1)
+        if e and e[0]["giorno"] == 0:
+            inizio = e[0]["inizio"][0] * 60 + e[0]["inizio"][1]
+            if inizio - (now.hour * 60 + now.minute) <= 180:
+                d["impegno"] = f"ALLENAMENTO {pagine.hhmm(e[0]['inizio'])}"
+        return d
+
+    def _pg_curio_oggi(self):
+        c = self.mem.get("pagine_curio") or {}
+        return c.get("testo") if c.get("giorno") == date.today().isoformat() else None
+
+    def _pg_curio(self, kwargs=None):
+        """La curiosita' del giorno ("Lo sapevi?"): una chiamata a Claude al giorno sui temi scelti,
+        altrimenti una frase pronta. Resta in memoria: un riavvio non ne chiede un'altra."""
+        oggi = date.today()
+        c = self.mem.get("pagine_curio") or {}
+        if c.get("giorno") == oggi.isoformat():
+            return
+        tema = pagine.tema_del_giorno(self.pg.topics, oggi)
+        viste = list(c.get("viste") or [])[-30:]
+        testo = None
+        if self.api_key:
+            try:
+                testo = self._pg_curio_claude(tema, viste)
+            except Budget:
+                pass
+            except Exception as e:
+                self.log(f"curiosità del giorno: {e}", level="WARNING")
+        if not testo:
+            pronte = [x for x in pagine.CURIOSITA if x not in viste] or list(pagine.CURIOSITA)
+            testo = pronte[oggi.toordinal() % len(pronte)]
+        self.mem["pagine_curio"] = {"giorno": oggi.isoformat(), "testo": testo, "tema": tema,
+                                    "viste": (viste + [testo])[-30:]}
+        self._mem_save()
+        self._L("INFO", "free", "timer", "pagine.curio", f"{tema}: {testo}")
+
+    def _pg_chiedi(self, system, testo, max_tokens=300):
+        """Una chiamata breve a Claude senza la personalita' di Alessio: il testo della risposta."""
+        self._budget("curiosita")
+        params = {"model": self.model, "max_tokens": max_tokens, "system": system,
+                  "messages": [{"role": "user", "content": testo}]}
+        if self.quick_params:
+            params.update(QUICK_PARAMS)
+        headers = {"x-api-key": self.api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+        r = requests.post(API_URL, headers=headers, json=params, timeout=40)
+        if r.status_code == 400 and self.quick_params:
+            for k in QUICK_PARAMS:
+                params.pop(k, None)
+            r = requests.post(API_URL, headers=headers, json=params, timeout=40)
+        r.raise_for_status()
+        j = r.json()
+        u = j.get("usage") or {}
+        cost = self._spend(u, "curiosita")
+        self._L("CLAUDE", "paid", "timer", "pagine.curio",
+                f"{u.get('input_tokens', '?')}+{u.get('output_tokens', '?')} token | {cost:.4f} $")
+        return "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text")
+
+    def _pg_curio_claude(self, tema, viste):
+        """Una curiosita' vera su `tema`, breve; poi una seconda chiamata la controlla: se non e'
+        sicuramente vera si usa una frase pronta (meglio una frase ripetuta che una inventata)."""
+        system = (f"Scrivi UNA curiosità vera su questo tema: {tema}. Chi legge ha 14 anni e parla italiano. "
+                  "Al massimo 80 caratteri, una sola frase, niente emoji, non cominciare con 'Sapevi che'. "
+                  "Solo fatti certi e facili da verificare (anni di uscita, numeri di stagioni o di album, "
+                  "record ufficiali, nazionalità): niente retroscena, voci, piani iniziali o 'si dice che', "
+                  "niente notizie recenti. Rispondi solo con la frase dentro <frase></frase>.")
+        evita = ("Curiosità già usate, non ripeterle: " + " | ".join(viste[-10:])) if viste else "Vai."
+        raw = self._pg_chiedi(system, evita)
+        trovate = re.findall(r"<frase>(.*?)</frase>", raw, re.S)
+        testo = clean(trovate[-1]).strip(' "\'') if trovate else ""
+        if not 20 <= len(testo) <= 95 or testo.lower().startswith("sai"):
+            self.log(f"curiosità scartata: {raw[:120]!r}", level="WARNING")
+            return None
+        verdetto = self._pg_chiedi(
+            "Controlli i fatti. Ti do una frase: rispondi SI solo se è vera in ogni dettaglio (date, numeri, "
+            "nomi) e la daresti per certa; altrimenti NO. Una sola parola: SI o NO.", testo, max_tokens=20)
+        if not verdetto.strip().upper().startswith("SI"):
+            self.log(f"curiosità scartata dal controllo: {testo!r} ({verdetto.strip()[:20]!r})", level="WARNING")
+            return None
+        return testo
 
     def _render(self, mood, sky, weather, page, talking, more, festa, plane, extra, card=None):
         """Il fotogramma della cameretta (3.3) o della lavagnetta (3.3.1, card = (immagine,
@@ -4955,15 +5342,25 @@ class Coinquilino(hass.Hass):
             night_face = self.night_clock == "alessio" and self._is_night()
             if night_face:
                 self.next_at = time.time() + 15     # il quadrante cambia una volta al minuto
-            st = self._cubo.get(f"http://{self.host}/pixel", timeout=(3, 3)).json()
+            if self.panel:                  # 3.8: nessun cubo; si disegna solo per l'anteprima
+                if not self.preview:
+                    self.next_at = time.time() + 3600
+                    return
+                self.next_at = time.time() + 10
+                st = {"active": True, "seq": self.seq}
+            else:
+                st = self._cubo.get(f"http://{self.host}/pixel", timeout=(3, 3)).json()
             self.fail = 0
+            if self.pagine and not night_face and (time.time() - self._pg_hold_at > 90 or (
+                    not st.get("active") and time.time() - self._pg_hold_at > 10)):
+                self._show_channel(hold=120)                # 3.7: il cubo resta su Pixel (hold_s al massimo 120)
             if not st.get("active"):
                 self.screen = None
                 if night_face and time.time() - self._night_forced > 300:
                     self._night_forced = time.time()     # di notte il cubo resta sul quadrante
                     self._show_channel(hold=0)
                 return
-            if "wait" in st and st["wait"] != self.wait_text:     # firmware .3 o successivi
+            if not self.panel and "wait" in st and st["wait"] != self.wait_text:     # firmware .3 o successivi
                 self._cubo.post(f"http://{self.host}/pixel", json={"wait": self.wait_text},
                                 headers=self._headers(), timeout=(3, 3))
             full = st.get("seq") != self.seq or self.screen is None
@@ -4984,7 +5381,8 @@ class Coinquilino(hass.Hass):
                 now = datetime.now()
                 key = now.strftime("%Y%m%d%H%M")
                 if self._night_img[0] != key and hasattr(self.char, "render_night"):
-                    self._night_img = (key, self.char.render_night(now, self.font_path))
+                    extra = (self._pg_night(now),) if self.pagine else ()
+                    self._night_img = (key, self.char.render_night(now, self.font_path, *extra))
                 img = self._night_img[1] or self.char.render(mood, sky, weather, "", 0, False, False,
                                                              seed=7, font_path=self.font_path)
             elif ph:
@@ -5001,6 +5399,8 @@ class Coinquilino(hass.Hass):
                     m["screen_frame"] = (self.char.render_photo(m["screen"], sky, weather, 0, festa)
                                          if hasattr(self.char, "render_photo") else m["screen"])
                 img = m["screen_frame"]
+            elif self.pagine:
+                img = self._pg_img(page)
             else:
                 extra = {"scene": self._scene()} if self.char is alessio and self.scenes_on else {}
                 img = self._render(mood, sky, weather, page, talking, more, festa, plane, extra)
@@ -5014,7 +5414,8 @@ class Coinquilino(hass.Hass):
                 if getattr(self, "_preview_wait", None) is not None:
                     self._save_preview(self._preview_wait)   # 3.5.1: il fotogramma rimasto indietro
                 return
-            if self._send(img, box, self.photo_sat if ph else None, dim=not night_face):
+            foto = ph or (self.pagine and self._pg_ultima == "foto" and not night_face and not page)
+            if self._send(img, box, self.photo_sat if foto else None, dim=not night_face):
                 self.auth_warned = False
                 self.screen = img
                 self._save_preview(img)
