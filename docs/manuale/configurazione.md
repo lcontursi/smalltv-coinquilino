@@ -140,6 +140,11 @@ I nomi dei tipi di chiacchiera (`chatter_day_max`, `voice_kinds`) sono quelli de
 | `preview` | nessuna | percorso PNG per l'anteprima del cubo |
 | `display` | `cube` | `panel` = nessun cubo: il personaggio vive in una plancia (3.8) |
 | `say_events` | `true` | `false` = ignora i `coinquilino_say` senza `cube`/`instance` (3.8) |
+| `talk_switch` | nessuno | interruttore "sa parlare" (3.8.1) |
+| `voice_player_select` | nessuno | input_select con l'altoparlante (3.8.1) |
+| `voice_select` | nessuno | input_select con la voce (3.8.1) |
+| `voices` | nessuna | voci del menu `voice_select` (3.8.1) |
+| `preview_seconds` | 30 (2 nel pannello) | ogni quanti secondi si salva l'anteprima (3.8.1) |
 
 ## Chat, Telegram, voce, comandi, foto
 

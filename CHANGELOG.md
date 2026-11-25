@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.8.1
+
+- **"Can talk" switch (`talk_switch`)**, per instance. Off: no chatter, news, director or spontaneous
+  messages (chat answers and urgent alerts still go through). Without the switch the character talks
+  and the pages cube stays silent, as in 3.7. With it on, the pages cube talks too: its sentences show
+  as a big-text page, it has its own voice and a neutral persona of its own (`persona` to name it).
+- **Speaker and voice from the dashboard**: `voice_player_select` and `voice_select` (input_select
+  helpers the app fills with Home Assistant's media players and the `voices` list), per instance.
+- The pages cube publishes its sentences and the fact of the day in `sensor.<instance>_dice`.
+- `preview_seconds`: how often the preview is saved (30 s; 2 s with `display: panel`, so the
+  character looks alive on the dashboard).
+
 ## 3.8.0
 
 - **A character without a cube: `display: panel`.** An instance can run with no `host`: it never

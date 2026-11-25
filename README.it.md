@@ -222,6 +222,12 @@ un'immagine rinnovata ogni 30 secondi. Con due istanze, `say_events: false` su u
 arrivare gli eventi `coinquilino_say` senza `cube:` solo all'altra. Vedi
 [`examples/apps.yaml`](examples/apps.yaml).
 
+Ogni istanza può avere interruttori e voce suoi: `talk_switch` ("sa parlare": spento vuol dire
+niente chiacchiere, solo risposte in chat e avvisi urgenti; il cubo a pagine sta zitto finché non
+è acceso, e allora mostra le sue frasi come pagine, con una personalità neutra sua),
+`voice_switch`, e altoparlante e voce scelti dalla plancia (`voice_player_select`, `voice_select`,
+`voices`).
+
 ### Modalità a pagine (senza personaggio)
 
 Con `character: pagine` il cubo smette di essere un coinquilino: mostra qualche pagina informativa

@@ -15,7 +15,7 @@ from test_v20 import week
 ORARI = ["lun U12 16:00-17:00", "mar U14 18:00-19:00", "mer U12 16:00-17:00", "gio U14 18:00-19:00",
          "ven U11/12 16:00-17:00", "ven U14 17:00-18:00"]
 PAGINE = {"character": "pagine", "pagine": {
-    "volley": ORARI, "city": "Bologna", "echo": "media_player.echo_camera",
+    "volley": ORARI, "city": "Siena", "echo": "media_player.echo_camera",
     "practice": {"label": "Prova pratica", "date": "2027-05-10", "start": "2026-11-10"},
     "countdowns": [{"name": "Natale", "date": "12-25", "icon": "albero"},
                    {"name": "Vacanze", "date": "12-21", "icon": "sole"}]}}
@@ -125,11 +125,11 @@ def test_tutte_le_pagine_sono_240x200():
     cfg = pagine.Cfg(PAGINE["pagine"])
     pr = pagine.prossimi(cfg.volley, now, 2)
     immagini = [
-        pagine.principale({"volley": pr, "meteo": {"citta": "Bologna", "temp": 17, "pioggia": 10, "tipo": "sole_nuvola"},
+        pagine.principale({"volley": pr, "meteo": {"citta": "Siena", "temp": 17, "pioggia": 10, "tipo": "sole_nuvola"},
                            "prova": pagine.prova(cfg, now.date()), "conto": pagine.conti(cfg, now.date())[0],
                            "riga": "Slalom: guarda avanti"}),
         pagine.principale({}),
-        pagine.meteo_settimana({"citta": "Bologna", "riga": "x", "giorni": [
+        pagine.meteo_settimana({"citta": "Siena", "riga": "x", "giorni": [
             {"etichetta": "MER", "tipo": t, "tmax": 19, "tmin": 12}
             for t in ("sole", "sole_nuvola", "nuvole", "pioggia", "temporale", "neve", "nebbia")]}),
         pagine.pallavolo({"prossimi": pr, "settimana": pagine.settimana_volley(cfg.volley, now),
@@ -257,7 +257,7 @@ def test_principale_ha_tutto(make_app, cube):
     app = make_app(dict(DAY, host=cube.host, **PAGINE))
     app.forecast = week([20, 21, 20, 19, 21, 20, 19, 19, 20, 22, 18, 19, 20, 21])
     d = app._pg_dati("principale", quando(0, 12), 0)
-    assert d["meteo"]["citta"] == "Bologna" and d["meteo"]["temp"] == 21 and d["meteo"]["tipo"] == "sole"
+    assert d["meteo"]["citta"] == "Siena" and d["meteo"]["temp"] == 21 and d["meteo"]["tipo"] == "sole"
     assert d["volley"][0]["squadra"] == "U12" and d["prova"] and d["riga"]
     assert pagine.principale(d).size == (240, 200)
     ms = app._pg_dati("meteo_settimana", quando(0, 12), 0)

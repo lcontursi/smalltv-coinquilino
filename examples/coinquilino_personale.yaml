@@ -166,6 +166,11 @@ feeds:                                 # notizie: feed RSS, ognuno con la sua et
 # preview: /homeassistant/www/coinquilino.png   # anteprima del cubo per la plancia (facoltativa)
 # display: cube                        # 3.8: panel = nessun cubo, il personaggio vive nella plancia
 # say_events: true                     # 3.8: false = ignora i coinquilino_say senza cube/instance
+# preview_seconds: 30                  # 3.8.1: ogni quanti secondi l'anteprima (2 con display: panel)
+# talk_switch: input_boolean.alessio_parla   # 3.8.1: "sa parlare" (spento: solo chat e avvisi urgenti)
+# voice_player_select: input_select.alessio_altoparlante   # 3.8.1: altoparlante scelto dalla plancia
+# voice_select: input_select.alessio_voce  # 3.8.1: voce scelta dalla plancia
+# voices: [it-IT-ElsaNeural, it-IT-IsabellaNeural, it-IT-DiegoNeural]   # 3.8.1: le voci del menu
 
 # ------------------------------------------------------------------ cameretta, schermate, casa (2.0)
 # scenes: true                         # la cameretta cambia ogni giorno (stagione, calendario, mensola)

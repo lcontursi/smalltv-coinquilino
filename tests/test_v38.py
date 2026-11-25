@@ -51,3 +51,52 @@ def test_two_instances_keep_separate_memory_and_sensors(make_app, cube):
     b = make_app(dict(DAY, host=cube.host), name="cubo")
     assert a.sensor == "sensor.alessio_dice" and b.sensor == "sensor.cubo_dice"
     assert a.state_sensor != b.state_sensor
+
+
+# ------------------------------------------------------------------ 3.8.1
+def test_talk_switch_defaults_and_switch(make_app, cube):
+    app = make_app(dict(DAY, host=cube.host))
+    assert app._talks()                                       # Alessio parla
+    pg = make_app(dict(DAY, host=cube.host, character="pagine"), name="cubo")
+    assert not pg._talks()                                    # il cubo a pagine no, come nella 3.7
+    pg.talk_switch = "input_boolean.cubo_parla"
+    pg.get_state = lambda e=None, attribute=None: "on" if e == "input_boolean.cubo_parla" else None
+    assert pg._talks()
+    app.talk_switch = "input_boolean.alessio_parla"
+    app.get_state = lambda e=None, attribute=None: "off" if e == "input_boolean.alessio_parla" else None
+    assert not app._talks()
+    app.queue.append({"kind": "news", "at": __import__("time").time(), "text": "x"})
+    app._speak({})
+    assert not app.queue                                      # zitto: la coda si svuota
+
+
+def test_pagine_persona_is_not_alessio(make_app, cube):
+    pg = make_app(dict(DAY, host=cube.host, character="pagine"), name="cubo")
+    assert "Alessio" not in pg._persona_tpl
+    pg2 = make_app(dict(DAY, host=cube.host, character="pagine", persona="Sei Tizia."), name="cubo2")
+    assert pg2._persona_tpl == "Sei Tizia."
+
+
+def test_voice_choice_from_dashboard(make_app, cube):
+    app = make_app(dict(DAY, host=cube.host, voice_player="media_player.a", voice_language="it-IT-A",
+                        voice_player_select="input_select.alt", voice_select="input_select.voce",
+                        voices=["it-IT-A", "it-IT-B"]))
+    assert app._voice_choice() == ("media_player.a", "it-IT-A")
+    st = {"input_select.alt": "media_player.b", "input_select.voce": "it-IT-B",
+          "media_player": {"media_player.a": {}, "media_player.b": {}}}
+    app.get_state = lambda e=None, attribute=None: st.get(e)
+    assert app._voice_choice() == ("media_player.b", "it-IT-B")
+    app.services.clear()
+    app._voice_options_fill()
+    opts = {kw["entity_id"]: kw["options"] for svc, kw in app.services if svc == "input_select/set_options"}
+    assert opts == {"input_select.alt": ["media_player.a", "media_player.b"],
+                    "input_select.voce": ["it-IT-A", "it-IT-B"]}
+    app.services.clear()
+    app._voice("ciao", "chat")
+    speak = [kw for svc, kw in app.services if svc == "tts/speak"]
+    assert speak and speak[0]["media_player_entity_id"] == "media_player.b" and speak[0]["language"] == "it-IT-B"
+
+
+def test_panel_preview_is_fast(make_app):
+    assert make_app(dict(DAY, display="panel")).preview_secs == 2
+    assert make_app(dict(DAY, display="panel", preview_seconds=5)).preview_secs == 5

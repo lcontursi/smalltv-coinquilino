@@ -28,8 +28,11 @@ coinquilino:
 #   module: coinquilino
 #   class: Coinquilino
 #   character: pagine
-#   chat_entity: ""                    # nessuna chat
 #   telegram_chats: {}                 # niente Telegram
 #   say_events: false                  # coinquilino_say solo con cube: cubo
-#   preview: ""
+#   preview: /homeassistant/www/cubo.png   # la sua anteprima
+#   photo_dir: /media/coinquilino      # lo stesso album dell altra istanza
+#   talk_switch: input_boolean.cubo_parla   # 3.8.1: interruttori e voce suoi
+#   voice_switch: input_boolean.voce_cubo
+#   chat_entity: input_text.parla_con_cubo   # "" = nessuna chat
 
