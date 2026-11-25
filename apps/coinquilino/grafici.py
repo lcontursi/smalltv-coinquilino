@@ -13,6 +13,7 @@ e ridotta con antialias, nello stesso stile dello sticker (contorni blu, colori 
   icona(d, cielo, cx, cy, r)              (2.0) sole, nuvole, pioggia, neve, temporale, nebbia
 """
 import math
+import os
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -28,24 +29,53 @@ YELLOW = (250, 190, 40)
 GREEN = (90, 170, 80)
 GRIGIO = (130, 145, 165)
 ORANGE = (240, 140, 50)
+# i disegni restano su un foglio chiaro con il pennarello blu, qualunque sia il tema
+CARTA, CARTA_INK = PAPER, INK
+
+# 3.10: i temi. "cartone" e' quello di sempre (lavagnetta bianca, contorni blu, Fredoka);
+# "pannello" e' lo stile del Pannello studio e del cubo a pagine (fondo scuro, testo chiaro, Inter).
+TEMI = {
+    "cartone": {"INK": INK, "PAPER": PAPER, "GRID": GRID, "GRIGIO": GRIGIO, "YELLOW": YELLOW, "font": None},
+    "pannello": {"INK": (242, 242, 238), "PAPER": (24, 27, 34), "GRID": (46, 50, 62),
+                 "GRIGIO": (138, 143, 158), "YELLOW": (255, 204, 0),
+                 "font": os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", "Inter.ttf")},
+}
+TEMA = "cartone"
+_TEMA_FONT = None
+
+
+def tema(nome, font_path=None):
+    """Cambia i colori (e il font) di tutti i grafici e le schermate. Lo chiama l'app all'avvio;
+    font_path: il file di Inter, se non e' nella cartella fonts/ accanto a questo file."""
+    global TEMA, _TEMA_FONT
+    t = TEMI.get(nome) or TEMI["cartone"]
+    TEMA = nome if nome in TEMI else "cartone"
+    globals().update({k: v for k, v in t.items() if k != "font"})
+    f = (font_path or t["font"]) if t["font"] else None
+    _TEMA_FONT = f if f and os.path.exists(f) else None
+
 
 _FONTS = {}
 
 
 def _font(path, px):
+    path = _TEMA_FONT or path
     k = (path, px)
     if k not in _FONTS:
         f = ImageFont.truetype(path, px * S)
         try:
-            f.set_variation_by_name("SemiBold")
+            if path == _TEMA_FONT:
+                f.set_variation_by_axes([14, 600])          # Inter: dimensione ottica, peso
+            else:
+                f.set_variation_by_name("SemiBold")
         except Exception:
             pass
         _FONTS[k] = f
     return _FONTS[k]
 
 
-def _canvas(w=CARD_W, h=CARD_H, bg=PAPER):
-    img = Image.new("RGB", (w * S, h * S), bg)
+def _canvas(w=CARD_W, h=CARD_H, bg=None):
+    img = Image.new("RGB", (w * S, h * S), PAPER if bg is None else bg)
     return img, ImageDraw.Draw(img)
 
 
@@ -187,7 +217,7 @@ def pixel_art(righe, palette=None):
     pal.update(palette or {})
     righe = [r[:24] for r in righe[:24] if r]
     h, w = len(righe), max((len(r) for r in righe), default=0)
-    img = Image.new("RGB", (CARD_W, CARD_H), PAPER)
+    img = Image.new("RGB", (CARD_W, CARD_H), CARTA)
     if not h or not w:
         return img
     cell = max(1, min((CARD_W - 12) // w, (CARD_H - 12) // h))
@@ -244,7 +274,7 @@ def disegno(righe):
     fs = forme(righe)
     if len(fs) < 3:
         return pixel_art(righe)
-    img, d = _canvas()
+    img, d = _canvas(bg=CARTA)
     k = min(CARD_W / FOGLIO_W, CARD_H / FOGLIO_H) * S
     ox, oy = (CARD_W * S - FOGLIO_W * k) / 2, (CARD_H * S - FOGLIO_H * k) / 2
 
@@ -256,18 +286,18 @@ def disegno(righe):
             d.rectangle([P(0, 0), P(FOGLIO_W, FOGLIO_H)], fill=col)
         elif cmd == "rett":
             (x0, y0), (x1, y1) = P(min(n[0], n[2]), min(n[1], n[3])), P(max(n[0], n[2]), max(n[1], n[3]))
-            d.rectangle([x0, y0, x1, y1], fill=col, outline=INK, width=bordo)
+            d.rectangle([x0, y0, x1, y1], fill=col, outline=CARTA_INK, width=bordo)
         elif cmd == "ellisse":
             (x0, y0), (x1, y1) = P(min(n[0], n[2]), min(n[1], n[3])), P(max(n[0], n[2]), max(n[1], n[3]))
-            d.ellipse([x0, y0, x1, y1], fill=col, outline=INK, width=bordo)
+            d.ellipse([x0, y0, x1, y1], fill=col, outline=CARTA_INK, width=bordo)
         elif cmd == "cerchio":
             (x0, y0), (x1, y1) = P(n[0] - n[2], n[1] - n[2]), P(n[0] + n[2], n[1] + n[2])
-            d.ellipse([x0, y0, x1, y1], fill=col, outline=INK, width=bordo)
+            d.ellipse([x0, y0, x1, y1], fill=col, outline=CARTA_INK, width=bordo)
         elif cmd == "linea":
             w = int(max(1.0, min(8.0, n[4] if len(n) > 4 else 2.0)) * k)
             d.line([P(n[0], n[1]), P(n[2], n[3])], fill=col, width=w, joint="curve")
         elif cmd == "poli":
-            d.polygon([P(n[i], n[i + 1]) for i in range(0, len(n), 2)], fill=col, outline=INK, width=bordo)
+            d.polygon([P(n[i], n[i + 1]) for i in range(0, len(n), 2)], fill=col, outline=CARTA_INK, width=bordo)
     return _done(img)
 
 
@@ -480,8 +510,9 @@ def w_anello(d, c, valore, nome, font, colore=None):
     d.text((cx * S, (cy + r + 4) * S), nome, font=_font(font, px_nome), fill=INK, anchor="mt")
 
 
-def w_valore(d, c, testo, etichetta, font, px=22, colore=INK):
+def w_valore(d, c, testo, etichetta, font, px=22, colore=None):
     """Un numero grande con la sua etichetta sotto, al centro della cella."""
+    colore = INK if colore is None else colore
     d.text((c.cx * S, (c.cy - 6) * S), testo, font=_font(font, px), fill=colore, anchor="mm")
     d.text((c.cx * S, (c.cy + px / 2 + 2) * S), etichetta, font=_font(font, 13), fill=GRIGIO, anchor="mt")
 

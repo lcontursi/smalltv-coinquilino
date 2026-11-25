@@ -93,7 +93,7 @@ I nomi dei tipi di chiacchiera (`chatter_day_max`, `voice_kinds`) sono quelli de
 | `cards` | true | grafici, radar e disegni sulla lavagnetta |
 | `screens` | true | schermate a tutto cubo |
 | `scenes` | true | la cameretta cambia ogni giorno |
-| `drawing_hours` | 3 | al massimo un disegno ogni 3 ore |
+| `drawing_hours` | 3 | al massimo un disegno ogni 3 ore; 0 = niente disegni (3.10) |
 | `night_start`, `night_end` | 23, 7 | dorme dalle… alle… |
 | `message_gap_hours` | 3 | un messaggio spontaneo sul telefono ogni N ore, mai di notte |
 | `spontaneous` | true | un'idea o una domanda al giorno, il riassunto della domenica |

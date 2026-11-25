@@ -972,9 +972,25 @@ def render_base(mood="happy", sky="day", weather=None, text=False, frame=0, talk
 
 
 # ------------------------------------------------------------------ lavagnetta
+def _foto_pannello(photo):
+    """3.10: foto e schermate su fondo scuro, angoli stondati e un filo sottile intorno."""
+    import pagine
+    p = pagine.Page()
+    cx0, cy0 = (W - photo.width) / 2, (H - photo.height) / 2
+    p.d.rounded_rectangle([(cx0 - 1.5) * S, (cy0 - 1.5) * S, (cx0 + photo.width + 1.5) * S,
+                           (cy0 + photo.height + 1.5) * S], 9 * S, fill=pagine.LINE)
+    img = p.fine()
+    mask = Image.new("L", photo.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, photo.width - 1, photo.height - 1], radius=8, fill=255)
+    img.paste(photo.convert("RGB"), (round(cx0), round(cy0)), mask)
+    return img
+
+
 def render_photo(photo, sky="day", weather=None, frame=0, festa=None):
     """Una foto nella lavagnetta grande: la stessa cornice bianca con i bordi stondati della
     lavagnetta, quasi a tutto schermo, sulla cameretta. Alessio non c'e': c'e' solo la foto."""
+    if LOOK == "pannello":
+        return _foto_pannello(photo)
     rng = random.Random(7)
     bg = Image.new("RGB", (W * S, H * S))
     p = Pen(bg)
@@ -994,6 +1010,8 @@ def render_card(card, mood="happy", sky="day", weather=None, text="", frame=0, t
                 more=False, seed=7, font_path="Fredoka.ttf", festa=None):
     """Alessio piccolo in basso a destra che mostra una lavagnetta (grafico o disegno).
        card: immagine RGB 196x128 (vedi grafici.py)."""
+    if LOOK == "pannello":
+        return _card_pannello(card, mood, frame, talking, text, more, festa)
     rng = random.Random(seed)
     bg = Image.new("RGB", (W * S, H * S))
     p = Pen(bg)
@@ -1024,6 +1042,46 @@ def render_card(card, mood="happy", sky="day", weather=None, text="", frame=0, t
     return bg
 
 
+def _card_pannello(card, mood, frame, talking, text, more, festa):
+    """3.10: la lavagnetta come una scheda del pannello: in alto la frase (piccola, fino a tre
+    righe), sotto il grafico con un filo intorno, Alessio nel cerchietto in basso a destra."""
+    import pagine
+    p = pagine.Page()
+    p.T(14, 12, "ALESSIO", pagine.f_lbl(), pagine.YEL)
+    if text:
+        f = pagine.font(700, 13)
+        righe, ok = pagine.a_capo(p, " ".join(text.split("\n")), f, 212, 3)
+        for i, r in enumerate(righe):
+            p.T(14, 28 + i * 15, r, f, pagine.WHITE)
+        if more and ok:
+            p.T(226, 12, "…", pagine.font(700, 13), pagine.YEL, h="r")
+    cx0, cy0 = 8, 68
+    cw_, ch_ = card.size
+    p.d.rounded_rectangle([(cx0 - 1.5) * S, (cy0 - 1.5) * S, (cx0 + cw_ + 1.5) * S, (cy0 + ch_ + 1.5) * S],
+                          9 * S, fill=pagine.LINE)
+    p.E(210, 172, 28, 28, pagine.TRACK)
+    img = p.fine()
+    mask = Image.new("L", card.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, cw_ - 1, ch_ - 1], radius=8, fill=255)
+    img.paste(card, (cx0, cy0), mask)
+    hat = festa if festa in HATS else None
+    _metti(img, _volto_pannello(mood, frame, talking, hat, None), 210, 200, 62)
+    return img
+
+
+def _notte_pannello(now):
+    """3.10: il quadrante della notte del cubo a pagine (ora nel giallo spento, data, luna vera)
+    con Alessio che dorme piccolo in basso, scurito."""
+    import pagine
+    img = pagine.render_night(now)
+    al = _volto_pannello("sleep", 0, False, None, None)
+    k = 0.34
+    al = al.resize((round(W * k), round(H * k)), Image.LANCZOS)
+    rgb = Image.blend(Image.new("RGB", al.size, pagine.NOTTE_BG), al.convert("RGB"), 0.45)
+    img.paste(rgb, ((W - al.width) // 2, H - al.height + 2), al.getchannel("A"))
+    return img
+
+
 # ------------------------------------------------------------------ notte (1.8)
 NOTTE_BG = (6, 10, 26)
 NOTTE_INK = (118, 138, 190)
@@ -1037,6 +1095,8 @@ def render_night(now, font_path="Fredoka.ttf", seed=7):
     """Il quadrante della notte: ora grande e tonda, data in italiano, luna, qualche stella e
     Alessio che dorme in un angolo. Colori scuri e bassi: non deve illuminare la stanza.
     Cambia solo una volta al minuto (le stelle che brillano cambiano con il minuto)."""
+    if LOOK == "pannello":
+        return _notte_pannello(now)
     img = Image.new("RGB", (W * S, H * S), NOTTE_BG)
     d = ImageDraw.Draw(img)
     # cielo: un velo appena piu' chiaro in basso

@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.10.0
+
+- **`look: pannello` everywhere.** Whiteboards are cards on the dark background: the sentence small
+  on top (up to three lines), the chart below with a thin frame, Alessio in the corner circle. Charts
+  and full-screen screens switch to a dark theme with light text and the Inter font
+  (`grafici.tema`); Alessio's drawings stay on a light sheet of paper. Photos and screens sit on the
+  dark background with rounded corners. The night clock is the pages one (dim yellow time, date, real
+  moon phase) with Alessio asleep at the bottom.
+- **`drawing_hours: 0` turns drawings off** (no new ones, none from the showcase).
+
 ## 3.9.0
 
 - **A new look for Alessio: `look: pannello`.** The same Alessio (face, hair, smile, party hats,
@@ -7,7 +17,7 @@
   instead of the thick blue ones, a dark shirt with yellow trim, the Inter font. Without a sentence
   he sits big in the middle with his mood; while talking the sentence fills the screen like a card
   (four lines per page) and he moves to a small circle in the corner. `look: cartone` (the default)
-  keeps the bedroom and the sticker. Whiteboards, photos and the night clock are unchanged for now.
+  keeps the bedroom and the sticker. (Whiteboards, photos and the night clock followed in 3.10.)
 
 ## 3.8.1
 

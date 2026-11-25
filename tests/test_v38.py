@@ -126,3 +126,43 @@ def test_look_default_is_cartone(make_app, cube):
     import alessio
     make_app(dict(DAY, host=cube.host))
     assert alessio.LOOK == "cartone"
+
+
+# ------------------------------------------------------------------ 3.10
+def test_pannello_cards_photos_night(make_app, cube):
+    from datetime import datetime
+
+    from PIL import Image
+
+    import alessio
+    import grafici
+    try:
+        make_app(dict(DAY, host=cube.host, look="pannello"))
+        assert grafici.TEMA == "pannello" and grafici.INK != (3, 55, 100)
+        card = grafici.temperature([str(h) for h in range(6)], [10, 11, 12, 11, 10, 9], [0] * 6, "x.ttf")
+        assert card.getpixel((80, 64))[0] < 80                   # grafico su fondo scuro
+        disegno = grafici.disegno(["sfondo celeste", "rett 0 85 160 120 verde", "cerchio 80 14 8 arancione"])
+        assert disegno.getpixel((5, 5))[2] > 200                 # i disegni restano su un foglio chiaro
+        for img in (alessio.render_card(card, text="una frase\nlunga", more=True),
+                    alessio.render_photo(Image.new("RGB", (220, 180), (200, 100, 50))),
+                    alessio.render_night(datetime(2026, 11, 25, 2, 10))):
+            assert img.size == (240, 200)
+            assert img.getpixel((2, 2))[0] < 40                  # fondo scuro, niente cameretta
+    finally:
+        alessio.LOOK = "cartone"
+        grafici.tema("cartone")
+    assert grafici.INK == (3, 55, 100)
+
+
+def test_drawing_hours_zero_means_no_drawings(make_app, cube):
+    def prova(ore):
+        app = make_app(dict(DAY, host=cube.host, drawing_hours=ore, anthropic_api_key="k"))
+        app.last_drawing = app.last_random = app.last_said = 0
+        app.chatter = 0
+        app._listening = lambda: True
+        facts = []
+        app.add_fact = lambda kind, **kw: facts.append(kind)
+        app._random({})
+        return facts
+    assert prova(3) == ["disegno"]                     # il controllo: con le ore il disegno c'e'
+    assert prova(0) == ["regista"]                     # con 0 mai, parla d'altro

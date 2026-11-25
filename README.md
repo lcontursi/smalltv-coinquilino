@@ -210,7 +210,8 @@ own sensor (`sensor.<instance>_dice`). To make one specific cube talk, fire the 
 ### A character without a cube
 
 Alessio also comes in a flat, dashboard-style look (`look: pannello`): dark background, yellow
-accent, Inter font, the sentence as a card. The default `look: cartone` keeps the bedroom.
+accent, Inter font, the sentence as a card, and whiteboards, charts, photos and the night clock in
+the same style. The default `look: cartone` keeps the bedroom.
 
 `display: panel` runs an instance with no cube at all (no `host`): the character lives on a
 dashboard — its sentences (`sensor.<instance>_dice`), its chat, Telegram and, with `preview`, a

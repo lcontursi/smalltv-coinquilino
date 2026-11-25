@@ -217,7 +217,8 @@ Un'istanza per cubo in `apps.yaml`, ognuna con il suo `host` (e, se vuoi, il suo
 ### Un personaggio senza cubo
 
 Alessio ha anche un aspetto piatto, nello stile della plancia (`look: pannello`): fondo scuro,
-accento giallo, font Inter, la frase come una scheda. Il predefinito `look: cartone` tiene la cameretta.
+accento giallo, font Inter, la frase come una scheda, e lavagnette, grafici, foto e quadrante notturno
+nello stesso stile. Il predefinito `look: cartone` tiene la cameretta.
 
 `display: panel` fa girare un'istanza senza cubo (niente `host`): il personaggio vive in una
 plancia, con le sue frasi (`sensor.<istanza>_dice`), la chat, Telegram e, con `preview`,

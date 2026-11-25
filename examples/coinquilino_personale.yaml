@@ -72,7 +72,7 @@ feeds:                                 # notizie: feed RSS, ognuno con la sua et
 # cards: true                          # grafici, radar e disegni sulla lavagnetta
 # chat_reply_phone: false             # 2.2: le risposte della chat anche sul telefono (Siri, CarPlay)
 # card_seconds: 40                    # minimo per lavagnette e schermate: restano show_minutes
-# drawing_hours: 3                     # un disegno al massimo ogni 3 ore
+# drawing_hours: 3                     # un disegno al massimo ogni 3 ore (3.10: 0 = niente disegni)
 # sensor: sensor.alessio_dice          # sensore con l'ultima frase
 # indoor_temperature:                  # sensori da mediare per "in casa ci sono N gradi"
 #   - climate.soggiorno                #   (climate: usa la temperatura misurata)

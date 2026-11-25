@@ -63,7 +63,7 @@ import meteo
 
 CHARACTERS = {"bandit": bandit, "alessio": alessio, "pagine": pagine}
 
-VERSION = "3.9.0"
+VERSION = "3.10.0"
 
 FONT_URL = ("https://raw.githubusercontent.com/google/fonts/main/ofl/silkscreen/"
             "Silkscreen-Regular.ttf")
@@ -671,6 +671,7 @@ class Coinquilino(hass.Hass):
         self.look = str(a.get("look") or "cartone").lower()
         if self.char is alessio:
             alessio.LOOK = "pannello" if self.look == "pannello" else "cartone"
+            grafici.tema(alessio.LOOK)          # 3.10: lavagnette e schermate nello stesso stile
         self.pagine = self.char is pagine                       # 3.7: il cubo a pagine
         self.pg = pagine.Cfg(a.get("pagine"))
         self._pg_hold_at = 0.0
@@ -779,6 +780,14 @@ class Coinquilino(hass.Hass):
         self.font_path = self._ensure_font()
         if self.pagine:
             pagine.usa_font(self.font_path)
+        elif self.char is alessio and alessio.LOOK == "pannello":
+            # 3.10: Alessio "pannello" scrive in Inter (scheda, lavagnette, grafici): stesso file del cubo
+            try:
+                inter = self._ensure_font(pagine.FONT)
+                pagine.usa_font(inter)
+                grafici.tema("pannello", inter)
+            except Exception as e:
+                self.log(f"font Inter non disponibile ({e}): resto su quello del personaggio", level="WARNING")
         self.draw_lock = threading.Lock()
         self.say_lock = threading.Lock()
 
@@ -1017,9 +1026,9 @@ class Coinquilino(hass.Hass):
         except OSError:
             return ""
 
-    def _ensure_font(self):
+    def _ensure_font(self, font=None):
         """I font sono nella cartella fonts/ dell'app; se mancano si scaricano una volta."""
-        name, url = getattr(self.char, "FONT", ("Silkscreen-Regular.ttf", FONT_URL))
+        name, url = font or getattr(self.char, "FONT", ("Silkscreen-Regular.ttf", FONT_URL))
         bundled = os.path.join(APP_DIR, "fonts", name)
         if os.path.exists(bundled):
             return bundled
@@ -1385,8 +1394,8 @@ class Coinquilino(hass.Hass):
         if time.time() - self.last_random > quiet:
             self.last_random = time.time()
             key = datetime.now().strftime("%Y%m%d%H%M")
-            if self.cards_on and hasattr(self.char, "render_card") \
-                    and time.time() - self.last_drawing > self.drawing_hours * 3600:
+            if self.cards_on and hasattr(self.char, "render_card") and self.drawing_hours > 0 \
+                    and time.time() - self.last_drawing > self.drawing_hours * 3600:   # 3.10: 0 = mai
                 self.last_drawing = time.time()
                 self.add_fact("disegno", key=key)
             else:
@@ -2674,7 +2683,8 @@ class Coinquilino(hass.Hass):
             elif x["tipo"] == "curiosita":
                 img = self._curio_cards.get(x.get("id"))
                 res = (x["testo"], img) if img is not None else x["testo"]
-            elif x["tipo"] == "disegno" and self.cards_on and hasattr(self.char, "render_card"):
+            elif x["tipo"] == "disegno" and self.cards_on and hasattr(self.char, "render_card") \
+                    and self.drawing_hours > 0:
                 res = f"Il disegno di oggi: {x['titolo']}", grafici.disegno(x["righe"])
             elif x["tipo"] == "chiacchiera":
                 try:

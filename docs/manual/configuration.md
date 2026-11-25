@@ -92,7 +92,7 @@ The names used for chatter kinds (`chatter_day_max`, `voice_kinds`) are the ones
 | `cards` | true | charts, radar and drawings on the blackboard |
 | `screens` | true | full-cube screens |
 | `scenes` | true | the room changes every day |
-| `drawing_hours` | 3 | at most one drawing every 3 hours |
+| `drawing_hours` | 3 | at most one drawing every 3 hours; 0 = no drawings (3.10) |
 | `night_start`, `night_end` | 23, 7 | asleep from… to… |
 | `message_gap_hours` | 3 | one spontaneous phone message every N hours, never at night |
 | `spontaneous` | true | an idea or a question a day, the Sunday summary |
