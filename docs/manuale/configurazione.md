@@ -145,6 +145,7 @@ I nomi dei tipi di chiacchiera (`chatter_day_max`, `voice_kinds`) sono quelli de
 | `voice_select` | nessuno | input_select con la voce (3.8.1) |
 | `voices` | nessuna | voci del menu `voice_select` (3.8.1) |
 | `preview_seconds` | 30 (2 nel pannello) | ogni quanti secondi si salva l'anteprima (3.8.1) |
+| `look` | `cartone` | aspetto di Alessio: `cartone` (cameretta) o `pannello` (piatto, stile plancia) (3.9) |
 
 ## Chat, Telegram, voce, comandi, foto
 

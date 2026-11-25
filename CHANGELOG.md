@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.9.0
+
+- **A new look for Alessio: `look: pannello`.** The same Alessio (face, hair, smile, party hats,
+  moods) drawn flat in the dashboard style: dark background, one yellow accent, thin brown outlines
+  instead of the thick blue ones, a dark shirt with yellow trim, the Inter font. Without a sentence
+  he sits big in the middle with his mood; while talking the sentence fills the screen like a card
+  (four lines per page) and he moves to a small circle in the corner. `look: cartone` (the default)
+  keeps the bedroom and the sticker. Whiteboards, photos and the night clock are unchanged for now.
+
 ## 3.8.1
 
 - **"Can talk" switch (`talk_switch`)**, per instance. Off: no chatter, news, director or spontaneous

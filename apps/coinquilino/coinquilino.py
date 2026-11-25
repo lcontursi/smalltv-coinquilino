@@ -63,7 +63,7 @@ import meteo
 
 CHARACTERS = {"bandit": bandit, "alessio": alessio, "pagine": pagine}
 
-VERSION = "3.8.1"
+VERSION = "3.9.0"
 
 FONT_URL = ("https://raw.githubusercontent.com/google/fonts/main/ofl/silkscreen/"
             "Silkscreen-Regular.ttf")
@@ -667,6 +667,10 @@ class Coinquilino(hass.Hass):
                      f"(possibili: {', '.join(CHARACTERS)})", level="WARNING")
             self.char_name = "alessio"
         self.char = CHARACTERS[self.char_name]
+        # 3.9: look del personaggio: cartone (la cameretta) o pannello (stile del Pannello studio)
+        self.look = str(a.get("look") or "cartone").lower()
+        if self.char is alessio:
+            alessio.LOOK = "pannello" if self.look == "pannello" else "cartone"
         self.pagine = self.char is pagine                       # 3.7: il cubo a pagine
         self.pg = pagine.Cfg(a.get("pagine"))
         self._pg_hold_at = 0.0
@@ -5363,7 +5367,8 @@ class Coinquilino(hass.Hass):
         disegna una volta sola, poi costa quasi niente (era la CPU del NUC).
         Cambia qualcosa (umore, cielo, frase, eta'...)? Si butta tutto e si ricomincia."""
         scene = extra.get("scene")
-        key = (self.char.__name__, getattr(self.char, "AGE", None), mood, sky, weather, page,
+        key = (self.char.__name__ + "/" + getattr(self.char, "LOOK", ""), getattr(self.char, "AGE", None),
+               mood, sky, weather, page,
                talking, more, festa, plane, self.font_path,
                tuple(sorted(scene.items())) if scene else None,
                (id(card[0]), card[1]) if card else None)

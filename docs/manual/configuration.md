@@ -144,6 +144,7 @@ The names used for chatter kinds (`chatter_day_max`, `voice_kinds`) are the ones
 | `voice_select` | none | input_select with the voice (3.8.1) |
 | `voices` | none | voices offered in `voice_select` (3.8.1) |
 | `preview_seconds` | 30 (2 in panel mode) | how often the preview is saved (3.8.1) |
+| `look` | `cartone` | Alessio's look: `cartone` (bedroom) or `pannello` (flat, dashboard style) (3.9) |
 
 ## Chat, Telegram, voice, commands, photos
 

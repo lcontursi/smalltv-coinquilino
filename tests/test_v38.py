@@ -100,3 +100,29 @@ def test_voice_choice_from_dashboard(make_app, cube):
 def test_panel_preview_is_fast(make_app):
     assert make_app(dict(DAY, display="panel")).preview_secs == 2
     assert make_app(dict(DAY, display="panel", preview_seconds=5)).preview_secs == 5
+
+
+# ------------------------------------------------------------------ 3.9
+def test_look_pannello_draws_and_restores_colors(make_app, cube):
+    import alessio
+    ink = alessio.INK
+    try:
+        app = make_app(dict(DAY, host=cube.host, look="pannello"))
+        assert alessio.LOOK == "pannello"
+        for mood in ("happy", "sleep", "tired", "welcome"):
+            img = alessio.render(mood, "day", None, "", 3, False)
+            assert img.size == (240, 200)
+            assert img.getpixel((5, 100))[0] < 40            # fondo scuro, non la cameretta
+        img = alessio.render("happy", "day", None, "una frase\nsu due righe", 0, True, more=True)
+        assert img.size == (240, 200)
+        assert alessio.INK == ink                             # i colori di sempre tornano a posto
+        app._tick({})
+        assert cube.frames
+    finally:
+        alessio.LOOK = "cartone"
+
+
+def test_look_default_is_cartone(make_app, cube):
+    import alessio
+    make_app(dict(DAY, host=cube.host))
+    assert alessio.LOOK == "cartone"

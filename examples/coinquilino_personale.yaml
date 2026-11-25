@@ -14,6 +14,7 @@ host: 192.168.1.50                     # IP del SmallTV con glimmer + canale Pix
 
 # ------------------------------------------------------------------ chi abita in casa
 character: alessio                     # alessio | bandit | pagine (vedi in fondo)
+# look: cartone                        # 3.9: cartone (la cameretta) | pannello (stile del Pannello studio)
 owner: Zio Mario                       # come il personaggio chiama la persona principale
 owner_entity: person.mario             # la sua entita' persona
 presence: [person.mario]               # Claude si usa solo se almeno una di loro e' in casa

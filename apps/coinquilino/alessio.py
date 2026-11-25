@@ -18,6 +18,7 @@ Umori:
 """
 import math
 import random
+import threading
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -777,6 +778,21 @@ def _font(path):
 
 
 def wrap(text, font_path):
+    if LOOK == "pannello":                  # 3.9: pagine di quattro righe in Inter, come la scheda
+        import pagine
+        pg = pagine.Page()
+        f = pagine.font(700, 17)
+        righe, cur = [], ""
+        for w in text.split():
+            t = (cur + " " + w).strip()
+            if pg.width(t, f) <= 212 or not cur:
+                cur = t
+            else:
+                righe.append(cur)
+                cur = w
+        if cur:
+            righe.append(cur)
+        return ["\n".join(righe[i:i + 4]) for i in range(0, len(righe), 4)] or [""]
     f = _font(font_path)
     d = ImageDraw.Draw(Image.new("RGB", (1, 1)))
     words, lines, cur = text.split(), [], ""
@@ -796,6 +812,8 @@ def wrap(text, font_path):
 def _bubble(img, page, font_path, more):
     if not page:
         return
+    if LOOK == "pannello":
+        return _bubble_pannello(img, page, more)
     f = _font(font_path)
     d = ImageDraw.Draw(img)
     lines = page.split("\n")
@@ -820,6 +838,79 @@ def _bubble(img, page, font_path, more):
 
 # ------------------------------------------------------------------ API
 AGE = 10         # anni di Alessio: lo aggiorna l'app (sotto i 4 anni dorme col ciuccio)
+# 3.9: "cartone" (la cameretta, lo sticker) o "pannello" (lo stesso Alessio, piatto, nello stile
+# del Pannello studio e del cubo a pagine: fondo scuro, accento giallo, Inter). Lo imposta l'app.
+LOOK = "cartone"
+
+# ------------------------------------------------------------------ look "pannello" (3.9)
+PANNELLO_INK = (78, 52, 40)          # contorni sottili marroni al posto del blu spesso
+PANNELLO_SHIRT = (52, 58, 74)        # la maglia scura delle schede
+UMORE = {"happy": "allegro", "tired": "stanco", "rain": "piove", "sleep": "dorme",
+         "welcome": "saluta", "moto": "in moto"}
+_LOOK_LOCK = threading.Lock()        # _character legge i colori del modulo: uno alla volta
+
+
+def _volto_pannello(mood, frame, talking, festa, plane):
+    """Il personaggio di sempre (viso, capelli, sorriso, cappelli delle feste), con i colori
+    del pannello: si cambiano per un attimo i colori del modulo e si rimettono subito."""
+    import pagine
+    with _LOOK_LOCK:
+        keep = (globals()["INK"], globals()["LINE"], globals()["SHIRT"], globals()["TRIM"])
+        try:
+            globals().update(INK=PANNELLO_INK, LINE=2.2, SHIRT=PANNELLO_SHIRT, TRIM=pagine.YEL)
+            lay = _character(mood, frame, talking, 0, festa, plane)
+        finally:
+            globals().update(INK=keep[0], LINE=keep[1], SHIRT=keep[2], TRIM=keep[3])
+    return lay.resize((W, H), Image.LANCZOS)
+
+
+def _metti(img, lay, cx, bottom, h):
+    k = h / H
+    v = lay.resize((round(W * k), round(H * k)), Image.LANCZOS)
+    img.paste(v, (round(cx - v.width / 2), round(bottom - v.height)), v)
+
+
+def _base_pannello(mood, text, frame, talking, festa, plane):
+    """Senza frase: etichetta, umore e Alessio grande al centro. Con la frase: Alessio piccolo
+    in basso a destra (la frase la scrive bubble)."""
+    import pagine
+    p = pagine.Page()
+    p.T(14, 16, "ALESSIO", pagine.f_lbl(), pagine.YEL)
+    if not text:
+        stato = "guarda un aereo" if plane and mood != "sleep" else UMORE.get(mood, mood)
+        p.T(14, 34, stato, pagine.f_txt(), pagine.GREY)
+        if festa:
+            p.T(226, 16, str(festa).upper(), pagine.f_lbl(), pagine.YEL, h="r")
+        p.E(120, 124, 70, 70, pagine.TRACK)
+        if mood == "sleep":
+            for x, y, sz in ((170, 74, 13), (184, 58, 16), (200, 40, 20)):
+                p.T(x, y, "z", pagine.font(800, sz), pagine.YEL)
+    else:
+        p.E(208, 170, 32, 32, pagine.TRACK)
+    img = p.fine()
+    lay = _volto_pannello(mood, frame, talking, festa, plane)
+    if text:
+        _metti(img, lay, 208, 200, 70)
+    else:
+        _metti(img, lay, 120, 200, 150)
+    if mood == "sleep":
+        img = Image.eval(img, lambda v: int(v * .75))
+    return img
+
+
+def _bubble_pannello(img, page, more):
+    """La frase come una scheda: Inter grande, bianco, quattro righe; "..." se continua."""
+    import pagine
+    p = pagine.Page()
+    p.im = img.resize((W * S, H * S), Image.LANCZOS)
+    p.d = ImageDraw.Draw(p.im)
+    f = pagine.font(700, 17)
+    righe = page.split("\n")[:4]           # le pagine le ha gia' fatte wrap, quattro righe in Inter
+    for i, r in enumerate(righe):
+        p.T(14, 44 + i * 24, r, f, pagine.WHITE)
+    if more:
+        p.T(14, 44 + len(righe) * 24, "…", f, pagine.YEL)
+    img.paste(p.fine())
 
 
 def render(mood="happy", sky="day", weather=None, text="", frame=0, talking=False,
@@ -846,6 +937,8 @@ def render_base(mood="happy", sky="day", weather=None, text=False, frame=0, talk
        plane: True quando un aereo passa sopra casa (lo si vede alla finestra).
        scene: (2.0) la scena del giorno, {stagione, oggetto, giorno, settimana}; weather puo'
        essere anche "fog" o "snow"."""
+    if LOOK == "pannello":
+        return _base_pannello(mood, text, frame, talking, festa, plane)
     rng = random.Random(seed)
     bg = Image.new("RGB", (W * S, H * S))
     p = Pen(bg)
