@@ -256,6 +256,7 @@ feeds:                                 # notizie: feed RSS, ognuno con la sua et
 #   pages: [principale, pallavolo, meteo_settimana]    # il giro di base (anche: cielo, aerei, sapevi,
 #                                      # manca_poco, che compaiono da sole quando servono)
 #   sapevi_every: 3                    # "Lo sapevi?" ogni 3 giri (1 = a ogni giro, senza "Manca poco")
+#   alessio_curiosities: true          # l'ultima curiosita' di Alessio (l'altra istanza) a pagine, con la foto
 #   topics: [musica, serie TV]         # i temi della curiosita': uno al giorno, a rotazione
 #   echo: media_player.echo_camera     # chi suona: appena parte la musica compare la pagina musica
 #   music_grace_seconds: 20            # dopo la pausa o la fine del brano la musica resta ancora 20 secondi

@@ -329,6 +329,15 @@ def icona(p, nome, cx, cy, n=24):
             rr = n * (0.5 if i % 2 == 0 else 0.22)
             pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
         p.P(pts, YEL)
+    elif nome == "lampadina":                     # 3.11: le curiosita'
+        r = n * 0.30
+        p.E(cx, cy - n * 0.10, r, r, YEL)
+        p.RR(cx - r * 0.55, cy + n * 0.12, cx + r * 0.55, cy + n * 0.34, 1.5, YEL)
+        p.L([(cx - r * 0.55, cy + n * 0.23), (cx + r * 0.55, cy + n * 0.23)], 1, BG)
+        for ang in (-150, -90, -30):
+            a = math.radians(ang)
+            p.L([(cx + math.cos(a) * n * 0.44, cy - n * 0.10 + math.sin(a) * n * 0.44),
+                 (cx + math.cos(a) * n * 0.56, cy - n * 0.10 + math.sin(a) * n * 0.56)], 1.4, YEL)
     else:                                         # senza icona: un cerchio giallo con un punto
         p.E(cx, cy, n * 0.4, n * 0.4, YEL)
         p.E(cx, cy, n * 0.14, n * 0.14, BG)
@@ -393,6 +402,7 @@ class Cfg:
         self.pages = [str(x) for x in (d.get("pages") or [])] or None
         self.luce = max(0.2, min(1.0, float(d.get("brightness", 0.7))))   # tutto un po' piu' scuro: non distrae
         self.foto_ogni = max(0, int(d.get("photo_every_rounds", 2)))      # una foto ogni 2 giri (0 = mai)
+        self.curio_alessio = bool(d.get("alessio_curiosities", True))     # 3.11 (EH): le curiosita' di Alessio
 
 
 def parse_orari(voci):
@@ -834,6 +844,43 @@ def sapevi(d):
         p.T(M, 172, adatta(p, str(d["domani"])[:1].upper() + str(d["domani"])[1:], f_val(), W - 2 * M), f_val(), WHITE)
     else:
         p.riga("Una curiosità al giorno", GREY)
+    return p.fine()
+
+
+# 3.11 (EH): le curiosita' di Alessio a pagine, come le fa lui: la foto ferma, il testo che scorre
+CURIO_RIGHE_FOTO, CURIO_RIGHE = 3, 5
+
+
+def curiosita_pagine(testo, con_foto):
+    """Il testo spezzato nelle pagine della curiosita': [[righe], ...]."""
+    p = Page()
+    if con_foto:
+        f, n = font(700, 17), CURIO_RIGHE_FOTO
+    else:
+        f, n = font(700, 20), CURIO_RIGHE
+    righe, _ = a_capo(p, testo, f, W - 2 * M, 999)
+    return [righe[i:i + n] for i in range(0, len(righe), n)] or [[""]]
+
+
+def curiosita(d):
+    """d: righe (di questa pagina), pagina, di (quante), img (la foto, o None)."""
+    p = Page()
+    icona(p, "lampadina", M + 7, 15, 18)
+    p.T(M + 20, 14, "CURIOSITÀ", f_lbl(), YEL)
+    if d.get("di", 1) > 1:
+        p.T(W - M, 14, f"{d.get('pagina', 0) + 1}/{d['di']}", f_lbl(), GREY, h="r")
+    img = d.get("img")
+    if img is not None:
+        f, y0, passo = font(700, 17), 42, 22
+        x0, y1, x1, y2 = M, 104, W - M, H - 8
+        fo = ImageOps.fit(img.convert("RGB"), ((x1 - x0) * S, (y2 - y1) * S), Image.LANCZOS, centering=(0.5, 0.4))
+        mask = Image.new("L", fo.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, fo.width - 1, fo.height - 1], 8 * S, fill=255)
+        p.im.paste(fo, (x0 * S, y1 * S), mask)
+    else:
+        f, y0, passo = font(700, 20), 50, 28
+    for i, r in enumerate(d.get("righe") or []):
+        p.T(M, y0 + i * passo, r, f, WHITE)
     return p.fine()
 
 

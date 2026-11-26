@@ -34,6 +34,7 @@ class FakeHass:
 
     def listen_state(self, *a, **k): pass
     def listen_event(self, *a, **k): pass
+    def fire_event(self, event, **kw): self.__dict__.setdefault("fired", []).append((event, kw))
     def run_every(self, *a, **k): pass
     def run_in(self, *a, **k): pass
     def log(self, msg, level="INFO"): self.logs.append((level, msg))

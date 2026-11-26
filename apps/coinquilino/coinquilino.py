@@ -63,7 +63,7 @@ import meteo
 
 CHARACTERS = {"bandit": bandit, "alessio": alessio, "pagine": pagine}
 
-VERSION = "3.10.0"
+VERSION = "3.11.0"
 
 FONT_URL = ("https://raw.githubusercontent.com/google/fonts/main/ofl/silkscreen/"
             "Silkscreen-Regular.ttf")
@@ -680,6 +680,8 @@ class Coinquilino(hass.Hass):
         self._pg_avvisi = {}                                    # chiave dell'avviso -> fino a quando
         self._pg_turno = None                                   # {nome, fino}: la pagina del giro adesso
         self._pg_coda = []                                      # le pagine che restano in questo giro
+        self._pg_al = None                                      # 3.11 (EH): l'ultima curiosita' di Alessio
+        self._pg_al_da = 0.0                                    # quando e' cominciato il suo turno
         self._pg_giri = 0                                       # giri completati (consigli e conti a rotazione)
         self._pg_foto = None                                    # (nome, immagine) della foto di questo turno
         self._pg_ultima = None                                  # la pagina mandata per ultima (saturazione)
@@ -862,6 +864,8 @@ class Coinquilino(hass.Hass):
         self.run_every(self._bg, "now+10", 15 * 60, job="_weather")
         if self.pagine:
             self.run_every(self._bg, "now+50", 30 * 60, job="_pg_curio")    # la curiosita' del giorno
+            if self.pg.curio_alessio:
+                self.listen_event(self._pg_curio_arriva, "coinquilino_curiosita")
         # 3.8.1: le chiacchiere girano anche nel cubo a pagine; parlano solo se "sa parlare" (_talks)
         self.run_every(self._bg, "now+40", 60 * 60, job="_news")
         self.run_every(self._random, "now+120", 5 * 60)
@@ -4086,11 +4090,18 @@ class Coinquilino(hass.Hass):
     def _frase(self, j, kind):
         """La frase dentro <frase>...</frase> di una risposta -> (frase, umore) o (None, None)."""
         raw = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text")
-        self._extra_text(raw, "<frase>", j, kind)
         self._last_raw = raw
         found = re.findall(r"<frase>(.*?)</frase>", raw, re.S)
         if not found and "<frase>" in raw:                     # tag chiuso mancante
             found = [raw.split("<frase>")[-1]]
+        recuperata = False
+        if not found and "<foto>" in raw:
+            # 3.11 (EG): la curiosita' senza <frase> ma con <foto> dopo: la frase e' quella prima
+            prima = re.sub(r"<(umore|avviso|notizia)>.*?</\1>", "", raw.split("<foto>")[0], flags=re.S).strip()
+            if prima and "<" not in prima:
+                found, recuperata = [prima], True
+        if not recuperata:
+            self._extra_text(raw, "<frase>", j, kind)
         mood = re.findall(r"<umore>\s*(\w+)\s*</umore>", raw)
         text = clean(found[-1]).strip(' "\'') if found else ""
         text = self._strip_tics(text)
@@ -4181,7 +4192,12 @@ class Coinquilino(hass.Hass):
             self._argomento_fatto(topic, tema)
             if topic == "curiosita":
                 voce = re.findall(r"<foto>(.*?)</foto>", self._last_raw + "</foto>", re.S)
+                if not self._fatto_vero(text):             # 3.11 (EF): meglio niente che una inventata
+                    self._why_not = "curiosità non sicura"
+                    return None
+                self._wiki_src = None
                 self._director_card = self._wiki_foto(clean(voce[-1]), text) if voce else None
+                self._condividi_curiosita(text)
         if text and kind == "regista":
             self._news_picked(self._last_raw)
         if text and kind == "regista" and mood in MOODS and mood != "sleep":
@@ -4274,6 +4290,7 @@ class Coinquilino(hass.Hass):
                          + (f", uso «{titolo}»" if src else ", niente trovato con la ricerca"))
             if not src:
                 return None
+            self._wiki_src = src                            # 3.11 (EH): la stessa foto va al cubo
             img = requests.get(src, headers=ua, timeout=15)
             img.raise_for_status()
             return foto.quadro(Image.open(io.BytesIO(img.content)), grafici.CARD_W, grafici.CARD_H)
@@ -5065,7 +5082,30 @@ class Coinquilino(hass.Hass):
         self._pg_ultima = nome
         return self._pg_cache[1]
 
-    PG_PAGINE = ("principale", "pallavolo", "meteo_settimana", "cielo", "sapevi", "manca_poco")
+    PG_PAGINE = ("principale", "pallavolo", "meteo_settimana", "cielo", "sapevi", "manca_poco", "curiosita")
+    PG_CURIO_S = 8          # 3.11 (EH): secondi per ogni pagina della curiosita' di Alessio
+    PG_CURIO_VOLTE = 3      # quante volte torna nel giro
+    PG_CURIO_ORE = 12       # dopo quante ore non torna piu'
+
+    def _pg_curio_arriva(self, event_name, data, kwargs):
+        """3.11 (EH): la curiosita' che ha appena detto Alessio (l'altra istanza): testo e foto."""
+        if (data or {}).get("da") == self.inst:
+            return
+        testo = clean(str((data or {}).get("testo") or ""))[:400]
+        if not testo:
+            return
+        img = None
+        if data.get("foto"):
+            try:
+                r = requests.get(data["foto"], headers={"User-Agent": "smalltv-coinquilino"}, timeout=15)
+                r.raise_for_status()
+                img = Image.open(io.BytesIO(r.content))
+                img.load()
+            except Exception as e:
+                self.log(f"foto della curiosità di Alessio non disponibile: {e}", level="WARNING")
+        self._pg_al = {"testo": testo, "img": img, "t": time.time(), "viste": 0,
+                       "pagine": pagine.curiosita_pagine(testo, img is not None)}
+        self._L("INFO", "free", "event", "pagine.curio", f"da {data.get('da')}: {testo}")
 
     def _pg_pagina(self, now):
         """(nome della funzione di pagine, dati). Prima la musica, poi un avviso, poi un aereo sopra
@@ -5092,9 +5132,15 @@ class Coinquilino(hass.Hass):
             nome = self._pg_coda.pop(0)
             if nome == "foto":                    # la foto si sceglie una volta, all'inizio del turno
                 self._pg_foto = self._pg_scegli_foto()
+            if nome == "curiosita" and self._pg_al:
+                self._pg_al_da = t
             d = self._pg_sicuri(nome, now)
             if d is not None:
-                self._pg_turno = {"nome": nome, "fino": t + self.pg.page_s}
+                dur = self.pg.page_s
+                if nome == "curiosita":           # ogni pagina del testo resta PG_CURIO_S secondi
+                    self._pg_al["viste"] += 1
+                    dur = max(dur, d["di"] * self.PG_CURIO_S)
+                self._pg_turno = {"nome": nome, "fino": t + dur}
                 return nome, d
         return "principale", self._pg_sicuri("principale", now) or {}
 
@@ -5110,6 +5156,9 @@ class Coinquilino(hass.Hass):
             giro.append("manca_poco")
         if self.album and self.pg.foto_ogni and self._pg_giri % self.pg.foto_ogni == 0:
             giro.insert(1, "foto")                # dopo la principale, con la cornice di sempre
+        al = self._pg_al
+        if al and al["viste"] < self.PG_CURIO_VOLTE and "curiosita" not in giro:
+            giro.insert(min(2, len(giro)), "curiosita")      # 3.11 (EH): quella di Alessio, se e' nuova
         return giro
 
     def _pg_scegli_foto(self):
@@ -5189,6 +5238,13 @@ class Coinquilino(hass.Hass):
             if not testo:
                 return None
             return {"testo": testo, "domani": pagine.tema_del_giorno(cfg.topics, oggi, 1)}
+        if nome == "curiosita":
+            al = self._pg_al
+            if not al or time.time() - al["t"] > self.PG_CURIO_ORE * 3600:
+                return None
+            n = len(al["pagine"])
+            k = min(n - 1, int(max(0.0, time.time() - self._pg_al_da) // self.PG_CURIO_S))
+            return {"righe": al["pagine"][k], "pagina": k, "di": n, "img": al["img"]}
         if nome == "foto":
             if not self._pg_foto:
                 return None
@@ -5343,7 +5399,7 @@ class Coinquilino(hass.Hass):
         j = r.json()
         u = j.get("usage") or {}
         cost = self._spend(u, "curiosita")
-        self._L("CLAUDE", "paid", "timer", "pagine.curio",
+        self._L("CLAUDE", "paid", "timer", "pagine.curio" if self.pagine else "me.fact",
                 f"{u.get('input_tokens', '?')}+{u.get('output_tokens', '?')} token | {cost:.4f} $")
         return "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text")
 
@@ -5362,13 +5418,37 @@ class Coinquilino(hass.Hass):
         if not 20 <= len(testo) <= 95 or testo.lower().startswith("sai"):
             self.log(f"curiosità scartata: {raw[:120]!r}", level="WARNING")
             return None
-        verdetto = self._pg_chiedi(
-            "Controlli i fatti. Ti do una frase: rispondi SI solo se è vera in ogni dettaglio (date, numeri, "
-            "nomi) e la daresti per certa; altrimenti NO. Una sola parola: SI o NO.", testo, max_tokens=20)
+        return testo if self._fatto_vero(testo) else None
+
+    def _fatto_vero(self, testo):
+        """3.11 (EF): una seconda chiamata breve controlla la curiosita' (del cubo e di Alessio).
+        Senza chiave non si controlla (le frasi pronte sono gia' controllate); se il controllo non
+        si puo' fare, la curiosita' si scarta."""
+        if not self.api_key:
+            return True
+        try:
+            verdetto = self._pg_chiedi(
+                "Controlli i fatti di una curiosità per ragazzi. Leggi la frase e controlla ogni dettaglio: "
+                "nomi, paesi e lingue, date, numeri, chi ha fatto cosa. Se un dettaglio è sbagliato o "
+                "inventato (per esempio un piatto attribuito al paese sbagliato) rispondi NO. Se tutto è "
+                "giusto rispondi SI, anche se il fatto è poco noto. Una sola parola: SI o NO.",
+                testo, max_tokens=20)
+        except Exception as e:
+            self.log(f"controllo della curiosità non riuscito ({e}): la scarto", level="WARNING")
+            return False
         if not verdetto.strip().upper().startswith("SI"):
             self.log(f"curiosità scartata dal controllo: {testo!r} ({verdetto.strip()[:20]!r})", level="WARNING")
-            return None
-        return testo
+            return False
+        return True
+
+    def _condividi_curiosita(self, testo):
+        """3.11 (EH): la curiosita' di Alessio (con l'indirizzo della foto, se c'e') va alle altre
+        istanze: il cubo a pagine la mostra a pagine."""
+        try:
+            self.fire_event("coinquilino_curiosita", testo=testo, foto=getattr(self, "_wiki_src", None) or "",
+                            da=self.inst)
+        except Exception as e:
+            self.log(f"curiosità non inviata alle altre istanze: {e}", level="WARNING")
 
     def _render(self, mood, sky, weather, page, talking, more, festa, plane, extra, card=None):
         """Il fotogramma della cameretta (3.3) o della lavagnetta (3.3.1, card = (immagine,

@@ -12,11 +12,15 @@ DAY = {"night_start": 0, "night_end": 0}          # mai notte: i test non dipend
 class FakeClaude:
     """Sostituisce l'API Anthropic; lascia passare le richieste al finto cubo."""
 
-    def __init__(self, monkeypatch, answer="<frase>Ciao Zio!</frase>"):
-        self.calls, self.answer = [], answer
+    def __init__(self, monkeypatch, answer="<frase>Ciao Zio!</frase>", verdetto="SI"):
+        self.calls, self.answer, self.checks, self.verdetto = [], answer, [], verdetto
         real = requests.post
 
         def post(url, **kw):
+            if url == coinquilino.API_URL and "Controlli i fatti" in str(kw["json"].get("system")):
+                self.checks.append(kw)                          # 3.11 (EF): il controllo delle curiosita'
+                return Resp({"content": [{"type": "text", "text": self.verdetto}], "stop_reason": "end_turn",
+                             "usage": {"input_tokens": 90, "output_tokens": 2}})
             if url == coinquilino.API_URL:
                 self.calls.append(kw)
                 return Resp({"content": [{"type": "text", "text": self.answer}], "stop_reason": "end_turn",

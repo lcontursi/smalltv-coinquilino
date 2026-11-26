@@ -235,6 +235,11 @@ clock. Timetable, countdowns and tips live in the `pagine:` block of your settin
 [`examples/coinquilino_personale.yaml`](examples/coinquilino_personale.yaml). Go back with
 `character: alessio`.
 
+If Alessio runs as a second instance (for example in a panel), the pages cube also shows his latest
+fact-checked curiosity, the way he does it: a light-bulb icon, the photo from Wikipedia and the text
+running over a few pages, eight seconds each. It comes back up to three times in twelve hours, at no
+extra cost. Turn it off with `alessio_curiosities: false` in the `pagine:` block.
+
 ### Talking from Home Assistant
 
 Everything Home Assistant wants the character to say goes through the `coinquilino_say` event

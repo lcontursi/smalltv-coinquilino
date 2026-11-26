@@ -244,6 +244,11 @@ conti alla rovescia e consigli stanno nel blocco `pagine:` del file personale; v
 [`examples/coinquilino_personale.yaml`](examples/coinquilino_personale.yaml). Per tornare indietro:
 `character: alessio`.
 
+Se Alessio gira come seconda istanza (per esempio nel pannello), il cubo a pagine mostra anche la sua
+ultima curiosità, già controllata, come fa lui: una lampadina, la foto di Wikipedia e il testo che
+scorre su qualche pagina, otto secondi l'una. Torna al massimo tre volte in dodici ore, senza costi in
+più. Si spegne con `alessio_curiosities: false` nel blocco `pagine:`.
+
 ### Parlare da Home Assistant
 
 Tutto quello che Home Assistant vuole far dire al personaggio passa dall'evento `coinquilino_say`

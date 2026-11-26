@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.11.0
+
+- **Alessio's curiosities are fact-checked.** Before he says one, a second short call checks every
+  detail (names, countries, dates, numbers); if it fails, he says nothing new. The cube's own check
+  uses the same, clearer prompt.
+- **A curiosity without `<frase>` is no longer thrown away**: when the answer has the sentence and
+  then `<foto>`, the sentence before `<foto>` is used.
+- **Alessio's curiosities on the pages cube.** Alessio sends each checked curiosity (with the
+  Wikipedia photo address) to the other instances with the `coinquilino_curiosita` event. The pages
+  cube shows it as a new page, `curiosita`: light-bulb icon, the photo, the text over several pages
+  of eight seconds each. Up to three times in twelve hours. Option `alessio_curiosities` in `pagine:`.
+
 ## 3.10.0
 
 - **`look: pannello` everywhere.** Whiteboards are cards on the dark background: the sentence small
