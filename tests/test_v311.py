@@ -101,3 +101,11 @@ def test_cube_ignores_its_own_and_stops_after_three(make_app, cube):
 def test_cube_option_off(make_app, cube):
     p = {**PAGINE, "pagine": {**PAGINE["pagine"], "alessio_curiosities": False}}
     assert make_app(dict(DAY, host=cube.host, **p), name="cubo").pg.curio_alessio is False
+
+
+def test_preview_written_atomically(make_app, cube, tmp_path):
+    app = make_app(dict(DAY, host=cube.host, preview=str(tmp_path / "anteprima.png")))
+    app.preview_at = 0
+    app._save_preview(Image.new("RGB", (240, 200)))
+    assert Image.open(tmp_path / "anteprima.png").size == (240, 200)
+    assert not (tmp_path / "anteprima.png.tmp").exists()

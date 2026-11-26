@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.11.1
+
+- **The preview image is written atomically** (to a `.tmp` file, then renamed): the dashboard
+  no longer shows a broken image when it reads the PNG while it is being written.
+
 ## 3.11.0
 
 - **Alessio's curiosities are fact-checked.** Before he says one, a second short call checks every

@@ -63,7 +63,7 @@ import meteo
 
 CHARACTERS = {"bandit": bandit, "alessio": alessio, "pagine": pagine}
 
-VERSION = "3.11.0"
+VERSION = "3.11.1"
 
 FONT_URL = ("https://raw.githubusercontent.com/google/fonts/main/ofl/silkscreen/"
             "Silkscreen-Regular.ttf")
@@ -4869,7 +4869,11 @@ class Coinquilino(hass.Hass):
         self._preview_wait = None
         self.preview_at = time.time()
         try:
-            img.save(self.preview)
+            # 3.11.1 (EI): si scrive accanto e poi si sostituisce, cosi' la plancia non legge mai
+            # un file scritto a meta' (l'icona dell'immagine rotta)
+            tmp = self.preview + ".tmp"
+            img.save(tmp, "PNG")
+            os.replace(tmp, self.preview)
         except OSError as e:
             self.log(f"anteprima non salvata in {self.preview}: {e}", level="WARNING")
             self.preview = None
