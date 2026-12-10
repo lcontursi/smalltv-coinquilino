@@ -31,6 +31,7 @@ Protocollo col cubo (firmware glimmer + patch "Pixel"):
   POST http://<cubo>/frame?x=&y=&w=&h=    multipart "frame", RGB565 big-endian
   POST http://<cubo>/api/channel          {"name":"Pixel", "hold_s": N}
 """
+import fnmatch
 import io
 import json
 import math
@@ -40,6 +41,7 @@ import re
 import shutil
 import threading
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 from collections import deque
 from datetime import date, datetime, timedelta
@@ -63,7 +65,7 @@ import meteo
 
 CHARACTERS = {"bandit": bandit, "alessio": alessio, "pagine": pagine}
 
-VERSION = "3.11.1"
+VERSION = "3.12.0"
 
 FONT_URL = ("https://raw.githubusercontent.com/google/fonts/main/ofl/silkscreen/"
             "Silkscreen-Regular.ttf")
@@ -461,8 +463,21 @@ def clean(text):
     """Solo caratteri che il font del cubo sa disegnare (latino base + accentate)."""
     text = text.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
     text = text.replace("…", "...").replace("–", "-").replace("—", "-")
-    text = "".join(c for c in text if 32 <= ord(c) < 256)
+    text = "".join(c if 32 <= ord(c) < 256 else _base(c) for c in text)
     return " ".join(text.split())
+
+
+_SENZA_BASE = {"ł": "l", "Ł": "L", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D", "ı": "i", "ß": "ss",
+               "œ": "oe", "Œ": "OE", "æ": "ae", "Æ": "AE", "þ": "th", "ŋ": "n"}
+
+
+def _base(c):
+    """3.12: una lettera che il cubo non sa disegnare diventa la sua lettera base ("ō" -> "o");
+    se non ne ha, sparisce."""
+    if c in _SENZA_BASE:
+        return _SENZA_BASE[c]
+    b = "".join(x for x in unicodedata.normalize("NFKD", c) if not unicodedata.combining(x))
+    return "".join(x for x in b if 32 <= ord(x) < 256)
 
 
 class Coinquilino(hass.Hass):
@@ -750,6 +765,16 @@ class Coinquilino(hass.Hass):
         self.tg_notify = bool(a.get("telegram_notify", True))        # avvisi su Telegram
         self.tg_event = a.get("telegram_event")                       # es. event.alessio_bot_update_event
         self.tg_bot = a.get("telegram_bot")                           # config_entry_id, se hai piu' bot
+        # 3.12: avviso quando il cubo non risponde da tanto (0 = mai)
+        try:
+            self.cube_alert_min = max(0.0, float(a.get("cube_alert_minutes", 30) or 0))
+        except (TypeError, ValueError):
+            self.cube_alert_min = 30.0
+        self._fail_since = None
+        self._fail_warned = False
+        # 3.12: luci che non sono luci (lo schermo del tablet di Browser Mod), escluse dai conti
+        ign = a.get("lights_ignore", ["light.*_screen"])
+        self.lights_ignore = [str(x) for x in (ign if isinstance(ign, list) else [ign]) if x]
         self.tg_seen = {}                                             # update gia' gestiti -> quando
         self.tg_aloud = bool(a.get("telegram_aloud", False))          # risposte a Telegram anche a voce
         self.message_gap = float(a.get("message_gap_hours", 3)) * 3600   # messaggi spontanei: tetto
@@ -910,6 +935,7 @@ class Coinquilino(hass.Hass):
         if self.chat_entity:
             self.listen_state(self._chat, self.chat_entity)
         if self.tg_chats:
+            self.listen_event(self._avviso_arriva, "coinquilino_avviso")    # 3.12: avvisi delle altre istanze
             for ev in ("telegram_text", "telegram_command", "telegram_callback", "telegram_attachment"):
                 self.listen_event(self._tg_bus, ev)
             if self.tg_event:
@@ -2286,7 +2312,7 @@ class Coinquilino(hass.Hass):
                 out.append("La casa (cose che puoi comandare se te lo chiedono):\n"
                            + "\n".join(casa.descrivi(e, states[e]) for e in allowed[:40]))
         on = [(st.get("attributes") or {}).get("friendly_name") or e
-              for e, st in states.items() if e.startswith("light.") and st.get("state") == "on"]
+              for e, st in self._luci_accese(states).items()]
         out.append("Luci accese adesso: " + (", ".join(on[:15]) if on else "nessuna") + ".")
         temps = []
         for e, st in (self.get_state("sensor") or {}).items():
@@ -2856,7 +2882,7 @@ class Coinquilino(hass.Hass):
     def _f_casa(self):
         options = []
         lights = [s.get("attributes", {}).get("friendly_name") or e
-                  for e, s in (self.get_state("light") or {}).items() if s.get("state") == "on"]
+                  for e, s in self._luci_accese().items()]
         if lights:
             options.append(f"Luci accese: {', '.join(lights[:3])}"
                            + (f" e altre {len(lights) - 3}" if len(lights) > 3 else "") + ".")
@@ -3088,7 +3114,7 @@ class Coinquilino(hass.Hass):
                 stanze.append((self._room_name(e), v, self._room_delta(e, 60)))
         if not persone and not stanze:
             return None
-        luci = sum(1 for s in (self.get_state("light") or {}).values() if s.get("state") == "on")
+        luci = len(self._luci_accese())
         img = grafici.schermata_casa(persone, stanze, luci, self.font_path)
         dentro = [n for n, d in persone if d]
         text = (f"In casa: {', '.join(dentro)}." if dentro else "Casa vuota.")
@@ -3273,8 +3299,8 @@ class Coinquilino(hass.Hass):
             dentro = sum(1 for e, s in persone.items() if self._in_casa(e, s.get("state"))
                          and (e in self.nicknames or e == self.owner_entity or not self.nicknames))
             voci.append(("persona", dentro, "in casa" if dentro else "casa vuota", dentro > 0))
-        lights = self.get_state("light") or {}
-        luci = sum(1 for s in lights.values() if s.get("state") == "on")
+        lights = self._luci()
+        luci = len(self._luci_accese(lights))
         if lights:
             voci.append(("luce", luci, "luce accesa" if luci == 1 else "luci accese", luci > 0))
         # clima: solo chi dice cosa sta facendo (hvac_action); un telecomando IR non lo sa
@@ -5091,6 +5117,55 @@ class Coinquilino(hass.Hass):
     PG_CURIO_VOLTE = 3      # quante volte torna nel giro
     PG_CURIO_ORE = 12       # dopo quante ore non torna piu'
 
+    # ── 3.12: luci vere ─────────────────────────────────────────────────────────
+
+    def _luci(self, states=None):
+        """Le entita' light.* che sono luci (senza quelle di lights_ignore)."""
+        if states is None:
+            states = self.get_state("light") or {}
+        return {e: s for e, s in states.items() if e.startswith("light.")
+                and not any(fnmatch.fnmatch(e, pat) for pat in self.lights_ignore)}
+
+    def _luci_accese(self, states=None):
+        return {e: s for e, s in self._luci(states).items() if (s or {}).get("state") == "on"}
+
+    # ── 3.12: il cubo che non risponde ─────────────────────────────────────────
+
+    def _cubo_muto(self, now=None):
+        """Un tentativo fallito: dopo cube_alert_minutes di fila, un avviso solo."""
+        now = time.time() if now is None else now
+        if self._fail_since is None:
+            self._fail_since = now
+        if (self.cube_alert_min and not self._fail_warned
+                and now - self._fail_since >= self.cube_alert_min * 60):
+            self._fail_warned = True
+            minuti = int((now - self._fail_since) // 60)
+            self._avvisa(f"Il cubo ({self.host}) non risponde da {minuti} minuti. "
+                         "Staccalo e riattaccalo.")
+
+    def _cubo_risponde(self):
+        """Il cubo risponde: se avevamo avvisato, si dice che e' tornato."""
+        if self._fail_warned:
+            self._avvisa(f"Il cubo ({self.host}) e' tornato a rispondere.")
+        self._fail_since = None
+        self._fail_warned = False
+
+    def _avvisa(self, testo):
+        """Avviso su Telegram; senza Telegram lo passa all'istanza che ce l'ha."""
+        self.log(testo, level="WARNING")
+        if self.tg_chats:
+            if self.tg_notify:
+                self._tg_notify(testo, "cubo")
+        else:
+            self.fire_event("coinquilino_avviso", testo=testo, da=self.inst)
+
+    def _avviso_arriva(self, event_name, data, kwargs):
+        if data.get("da") == self.inst or not self.tg_notify:
+            return
+        testo = str(data.get("testo") or "").strip()
+        if testo:
+            self._tg_notify(testo[:500], "cubo")
+
     def _pg_curio_arriva(self, event_name, data, kwargs):
         """3.11 (EH): la curiosita' che ha appena detto Alessio (l'altra istanza): testo e foto."""
         if (data or {}).get("da") == self.inst:
@@ -5521,6 +5596,7 @@ class Coinquilino(hass.Hass):
                 st = {"active": True, "seq": self.seq}
             else:
                 st = self._cubo.get(f"http://{self.host}/pixel", timeout=(3, 3)).json()
+            self._cubo_risponde()
             self.fail = 0
             if self.pagine and not night_face and (time.time() - self._pg_hold_at > 90 or (
                     not st.get("active") and time.time() - self._pg_hold_at > 10)):
@@ -5603,6 +5679,7 @@ class Coinquilino(hass.Hass):
                 self.next_at = time.time() + 30
                 return
             self.fail += 1
+            self._cubo_muto()
             if self.fail in (1, 10) or self.fail % 100 == 0:
                 self.log(f"cubo non raggiungibile ({self.fail}): {e}", level="WARNING")
             self.screen = None

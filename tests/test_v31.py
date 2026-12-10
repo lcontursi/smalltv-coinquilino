@@ -134,6 +134,7 @@ def test_drawing_uses_shapes_and_no_owner_name(make_app, cube, monkeypatch):
                                    + "\n".join(FORME))
     app = make_app(dict(DAY, host=cube.host, anthropic_api_key="k", owner="Zio Mario",
                         curiosities=["i vulcani"]))
+    app._festa = lambda: (None, None)            # a dicembre il disegno andrebbe sul Natale
     title, img = app._ask_drawing()
     assert title == "Ecco il mio vulcano" and img.size == (162, 128)
     body = fake.calls[0]["json"]

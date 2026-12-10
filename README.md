@@ -219,6 +219,11 @@ picture refreshed every 30 seconds. With two instances, `say_events: false` on o
 `coinquilino_say` events without `cube:` reach only the other. See
 [`examples/apps.yaml`](examples/apps.yaml).
 
+If the cube stops answering for `cube_alert_minutes` (default 30), the character tells you on
+Telegram, and again when it is back; an instance without Telegram passes the alert to the other one.
+`lights_ignore` (default `light.*_screen`) keeps lights that are not lights, such as a tablet
+screen from Browser Mod, out of the count of lights on.
+
 Each instance can have its own switches and voice: `talk_switch` ("can talk": off means no chatter,
 only chat answers and urgent alerts; the pages cube stays silent unless it is on, and then shows
 its sentences as pages, with a neutral persona of its own), `voice_switch`, and a speaker and voice

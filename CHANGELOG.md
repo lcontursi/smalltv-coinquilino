@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.12.0
+
+- **Alert when the cube stops answering.** If the cube does not answer for `cube_alert_minutes`
+  minutes in a row (default 30, `0` = never), the character writes once on Telegram ("unplug it and
+  plug it back in"), and again when the cube is back. An instance without Telegram (the pages cube)
+  passes the alert to the one that has it with the `coinquilino_avviso` event.
+- **The tablet screen is not a light.** `light.*` entities matching `lights_ignore` (default
+  `light.*_screen`, the Browser Mod screen) are left out of every count of lights on.
+- **Foreign letters are simplified, not dropped**: a letter the cube cannot draw becomes its base
+  letter ("Kaikyō" → "Kaikyo", "ł" → "l"); only signs with no base letter are removed.
+
 ## 3.11.1
 
 - **The preview image is written atomically** (to a `.tmp` file, then renamed): the dashboard

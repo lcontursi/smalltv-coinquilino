@@ -226,6 +226,11 @@ un'immagine rinnovata ogni 30 secondi. Con due istanze, `say_events: false` su u
 arrivare gli eventi `coinquilino_say` senza `cube:` solo all'altra. Vedi
 [`examples/apps.yaml`](examples/apps.yaml).
 
+Se il cubo non risponde per `cube_alert_minutes` minuti (predefinito 30), il personaggio te lo dice
+su Telegram, e di nuovo quando torna; un'istanza senza Telegram passa l'avviso all'altra.
+`lights_ignore` (predefinito `light.*_screen`) tiene fuori dal conto delle luci accese quelle che non
+sono luci, come lo schermo del tablet di Browser Mod.
+
 Ogni istanza può avere interruttori e voce suoi: `talk_switch` ("sa parlare": spento vuol dire
 niente chiacchiere, solo risposte in chat e avvisi urgenti; il cubo a pagine sta zitto finché non
 è acceso, e allora mostra le sue frasi come pagine, con una personalità neutra sua),

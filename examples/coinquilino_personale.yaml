@@ -132,6 +132,8 @@ feeds:                                 # notizie: feed RSS, ognuno con la sua et
 #   987654321: Zia Anna
 # telegram_commanders: [123456789]     # chi puo' comandare la casa (predefinito: la chat di owner)
 # telegram_notify: true                # avvisi su Telegram (con 👍/👎); notify: resta di riserva
+# cube_alert_minutes: 30               # 3.12: avviso su Telegram se il cubo non risponde da tanti minuti (0 = mai)
+# lights_ignore: ["light.*_screen"]     # 3.12: light.* che non sono luci (schermo del tablet): fuori dai conti
 # telegram_aloud: false                # true: le risposte ai messaggi Telegram anche a voce in casa
 # telegram_event: event.alessio_update_event   # l'entita' evento del bot (facoltativa)
 # telegram_bot: 01J...                 # config_entry_id, solo se in Home Assistant hai piu' bot
