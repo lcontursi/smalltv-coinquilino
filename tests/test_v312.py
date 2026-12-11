@@ -76,3 +76,22 @@ def test_foreign_letters_simplified():
     assert coinquilino.clean("Łódź e Ørsted") == "Lódz e Ørsted"   # ó e Ø il cubo le sa disegnare
     assert coinquilino.clean("città già perché") == "città già perché"     # le accentate restano
     assert coinquilino.clean("ciao 🙂 amico") == "ciao amico"              # nessuna lettera base: via
+
+
+def _night_scheduled(make_app, monkeypatch, args, name="coinquilino"):
+    jobs = []
+    monkeypatch.setattr(coinquilino.Coinquilino, "run_every",
+                        lambda self, cb, *a, **k: jobs.append(k.get("job")), raising=False)
+    make_app(args, name=name)
+    return "_night_job" in jobs
+
+
+def test_night_job_runs_for_panel_character(make_app, monkeypatch):
+    """3.12.1 (EW): con display: panel il lavoro notturno non partiva, e niente idee su Telegram."""
+    assert _night_scheduled(make_app, monkeypatch, dict(DAY, display="panel", anthropic_api_key="k"))
+    assert _night_scheduled(make_app, monkeypatch, dict(DAY, host="192.168.1.50", anthropic_api_key="k"), "c2")
+
+
+def test_night_job_not_for_pages_cube(make_app, monkeypatch):
+    from test_v37 import PAGINE
+    assert not _night_scheduled(make_app, monkeypatch, dict(DAY, host="192.168.1.50", **PAGINE), "c3")

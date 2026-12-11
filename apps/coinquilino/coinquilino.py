@@ -65,7 +65,7 @@ import meteo
 
 CHARACTERS = {"bandit": bandit, "alessio": alessio, "pagine": pagine}
 
-VERSION = "3.12.0"
+VERSION = "3.12.1"
 
 FONT_URL = ("https://raw.githubusercontent.com/google/fonts/main/ofl/silkscreen/"
             "Silkscreen-Regular.ttf")
@@ -923,7 +923,7 @@ class Coinquilino(hass.Hass):
             if self.tg_chats and not self.photo_inbox:
                 self.log("foto da Telegram: non vedo la cartella di Home Assistant (/homeassistant); "
                          "indica photo_inbox nelle impostazioni", level="WARNING")
-        if not self.pagine and not self.panel:
+        if not self.pagine:             # 3.12.1: anche il personaggio senza cubo (display: panel) lavora di notte
             self.run_every(self._bg, "now+50", 60, job="_night_job")
         for ent, voce in ((self.feedback_up, "su"), (self.feedback_down, "giu")):
             if ent:

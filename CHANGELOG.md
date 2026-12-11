@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.12.1
+
+- **The night work runs again for a character without a cube** (`display: panel`). Since 3.8.0 it
+  was scheduled only for cube instances, so a panel character stopped preparing ideas, questions and
+  the weekly summary, and sent nothing on Telegram on its own.
+
 ## 3.12.0
 
 - **Alert when the cube stops answering.** If the cube does not answer for `cube_alert_minutes`
