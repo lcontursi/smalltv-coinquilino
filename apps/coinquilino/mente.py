@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta
 
 MAX_RICORDI = 40
 MAX_TESTO = 140
+MAX_TOLTI = 60            # 3.13.1: ricordi cancellati dalla famiglia, da non riproporre
 FATTO_GIORNI = 10         # 3.1: un fatto non riconfermato da 10 giorni si dimentica
 TIPI = ("fatto", "abitudine", "tormentone", "preferenza")
 
@@ -36,12 +37,28 @@ class Ricordi:
     """Lista di ricordi [{testo, tipo, dal, ultimo}] con un tetto. I ricordi nascono solo
     da cose successe davvero (eventi, chat, diario) o dette in chat ("ricordati che")."""
 
-    def __init__(self, items=None):
+    def __init__(self, items=None, tolti=None):
         self.items = [r for r in (items or []) if isinstance(r, dict) and r.get("testo")]
+        self.tolti = [str(t) for t in (tolti or []) if t][-MAX_TOLTI:]
+
+    @staticmethod
+    def _parole(testo):
+        return {w for w in re.findall(r"\w+", str(testo).lower()) if len(w) > 3}
+
+    def _tolto(self, testo):
+        """Il testo somiglia a un ricordo cancellato (almeno il 60% delle sue parole)?"""
+        new = self._parole(testo)
+        for t in self.tolti:
+            old = self._parole(t)
+            if old and len(old & new) >= 0.6 * len(old):
+                return True
+        return False
 
     def add(self, testo, tipo="fatto", oggi=None):
         oggi = (oggi or date.today()).isoformat()
         testo = " ".join(str(testo).split())[:MAX_TESTO].rstrip(" .") + "."
+        # chiesto dalla famiglia: non e' piu' tra quelli cancellati
+        self.tolti = [t for t in self.tolti if not Ricordi(tolti=[t])._tolto(testo)]
         for r in self.items:
             if r["testo"].lower() == testo.lower():
                 r["ultimo"] = oggi
@@ -58,6 +75,7 @@ class Ricordi:
             return 0
         keep = [r for r in self.items if not all(w in r["testo"].lower() for w in words)]
         n = len(self.items) - len(keep)
+        self.tolti = (self.tolti + [r["testo"] for r in self.items if r not in keep])[-MAX_TOLTI:]
         self.items = keep
         return n
 
@@ -65,7 +83,7 @@ class Ricordi:
         """Lista riscritta dal lavoro notturno: valida, tiene le date dei ricordi gia' noti."""
         oggi = (oggi or date.today()).isoformat()
         old = {r["testo"].lower(): r for r in self.items}
-        out = []
+        out, scartati = [], 0
         for it in new_items or []:
             if isinstance(it, str):
                 it = {"testo": it}
@@ -73,11 +91,14 @@ class Ricordi:
                 continue
             testo = " ".join(str(it["testo"]).split())[:MAX_TESTO]
             prev = old.get(testo.lower(), {})
+            if not prev and self._tolto(testo):
+                scartati += 1
+                continue
             out.append({"testo": testo,
                         "tipo": it.get("tipo") if it.get("tipo") in TIPI else prev.get("tipo", "fatto"),
                         "dal": prev.get("dal", oggi),
                         "ultimo": oggi if it.get("confermato") or not prev else prev.get("ultimo", oggi)})
-        if not out and self.items:
+        if not out and self.items and not scartati:
             return False                      # risposta vuota: meglio tenere quelli di prima
         self.items = out
         self._cap()

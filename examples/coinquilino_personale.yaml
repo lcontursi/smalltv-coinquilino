@@ -79,7 +79,7 @@ feeds:                                 # notizie: feed RSS, ognuno con la sua et
 #   - sensor.studio_temperatura        #   senza lista: la media dei climate.*
 
 # ------------------------------------------------------------------ voce (TTS di Home Assistant)
-# voice_player: media_player.studio
+# voice_player: media_player.studio    # 3.13.1: tace se nessuno di presence e' in casa
 # voice_tts: tts.google_translate_en_com
 # voice_language: it                   # con Edge TTS: it-IT-ElsaNeural
 # voice_options: {pitch: "+80Hz", rate: "+8%"}       # opzioni del motore TTS
@@ -133,6 +133,14 @@ feeds:                                 # notizie: feed RSS, ognuno con la sua et
 # telegram_commanders: [123456789]     # chi puo' comandare la casa (predefinito: la chat di owner)
 # telegram_notify: true                # avvisi su Telegram (con 👍/👎); notify: resta di riserva
 # cube_alert_minutes: 30               # 3.12: avviso su Telegram se il cubo non risponde da tanti minuti (0 = mai)
+# heating:                             # 3.13: guarda il riscaldamento e avvisa (non comanda MAI)
+#   climate: climate.termostato        # il termostato (es. Tado via HomeKit: hvac_action, temperature)
+#   cloud_climate: climate.soggiorno   # facoltativo: dove leggere il preset away/home
+#   indoor: [sensor.camera_temperatura, sensor.studio_temperatura]   # media delle stanze (senza: il termostato)
+#   outdoor: weather.casa              # facoltativo: un sensore o un weather.*; senza, il meteo di weather:
+#   people: [person.mario, person.anna]   # chi conta per "casa vuota" (predefinito: tutti i person.*)
+#   away_minutes: 15                   # "Fuori casa" con gente in casa da tanti minuti
+#   empty_minutes: 60                  # tutti fuori e riscaldamento acceso da tanti minuti
 # lights_ignore: ["light.*_screen"]     # 3.12: light.* che non sono luci (schermo del tablet): fuori dai conti
 # telegram_aloud: false                # true: le risposte ai messaggi Telegram anche a voce in casa
 # telegram_event: event.alessio_update_event   # l'entita' evento del bot (facoltativa)
@@ -174,6 +182,11 @@ feeds:                                 # notizie: feed RSS, ognuno con la sua et
 # voice_player_select: input_select.alessio_altoparlante   # 3.8.1: altoparlante scelto dalla plancia
 # voice_select: input_select.alessio_voce  # 3.8.1: voce scelta dalla plancia
 # voices: [it-IT-ElsaNeural, it-IT-IsabellaNeural, it-IT-DiegoNeural]   # 3.8.1: le voci del menu
+# voices:                              # 3.14: oppure nome -> motore, lingua e opzioni di ogni voce
+#   Gemini Leda: {tts: tts.google_ai_tts, language: it-IT, options: {voice: leda, style: "ragazzino allegro, naturale"}}
+#   Elsa: {tts: tts.edge_tts, language: it-IT-ElsaNeural}
+# voice_language: Gemini Leda          # con voices per nome: la voce di partenza
+# voice_fallback: Elsa                 # 3.14: parla lei se il motore non risponde (serve ha_mcp_url e ha_mcp_token)
 
 # ------------------------------------------------------------------ cameretta, schermate, casa (2.0)
 # scenes: true                         # la cameretta cambia ogni giorno (stagione, calendario, mensola)

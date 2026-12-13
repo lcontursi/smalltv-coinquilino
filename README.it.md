@@ -149,7 +149,7 @@ sola e si tengono da parte (fino a ~60 MB), così l'app pesa poco sulla CPU.
    (lunghezza massima 255) e mettilo in una plancia.
 8. **Interruttore della voce (facoltativo)**: crea un aiutante *Interruttore* (es.
    `input_boolean.voce_alessio`) e indicalo in `voice_switch:`: spento, il personaggio continua a
-   parlare sul display ma non ad alta voce.
+   parlare sul display ma non ad alta voce. Se nessuno di `presence` è in casa, la voce tace sempre.
 9. **Telegram (facoltativo)**: crea un bot con @BotFather, aggiungi l'integrazione **Telegram
    bot** di Home Assistant (piattaforma *Polling*: niente esposto su internet) con il suo token,
    e il tuo ID chat (te lo dice @id_bot) con *Add allowed chat ID*. Manda `/start` al bot, poi
@@ -231,11 +231,19 @@ su Telegram, e di nuovo quando torna; un'istanza senza Telegram passa l'avviso a
 `lights_ignore` (predefinito `light.*_screen`) tiene fuori dal conto delle luci accese quelle che non
 sono luci, come lo schermo del tablet di Browser Mod.
 
+Con `heating:` il personaggio guarda il riscaldamento e **non lo comanda mai**: ogni minuto legge
+il termostato, le temperature e chi è in casa, e avvisa su Telegram (di giorno, una volta per
+episodio) se il termostato è in "Fuori casa" con gente in casa o
+se siete tutti fuori col riscaldamento acceso. Stima anche il gas di ogni giorno dalle temperature
+(k × (dentro − fuori − 3) Smc, k 0,61–0,86) e in chat risponde a "quanto gas questo mese?",
+sempre come stima. Vedi `heating:` nel file personale d'esempio.
+
 Ogni istanza può avere interruttori e voce suoi: `talk_switch` ("sa parlare": spento vuol dire
 niente chiacchiere, solo risposte in chat e avvisi urgenti; il cubo a pagine sta zitto finché non
 è acceso, e allora mostra le sue frasi come pagine, con una personalità neutra sua),
 `voice_switch`, e altoparlante e voce scelti dalla plancia (`voice_player_select`, `voice_select`,
-`voices`).
+`voices`; con `voices` a nomi ogni voce ha il suo motore, `{tts, language, options}`, e
+`voice_fallback` parla se il motore non risponde).
 
 ### Modalità a pagine (senza personaggio)
 

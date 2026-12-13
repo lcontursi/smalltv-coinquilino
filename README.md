@@ -143,6 +143,7 @@ and kept (up to ~60 MB), so the app stays light on the CPU.
    (max length 255) and add it to a dashboard.
 8. **Mute switch (optional)**: create a *Toggle* helper (e.g. `input_boolean.voce_alessio`) and set
    `voice_switch:` to it: off = the character keeps talking on the display, but not out loud.
+   It is never out loud when nobody in `presence` is at home.
 9. **Telegram (optional)**: create a bot with @BotFather, add Home Assistant's **Telegram bot**
    integration (platform *Polling*, so nothing is exposed to the internet) with its token, and
    add your chat ID (ask @id_bot) with *Add allowed chat ID*. Send `/start` to the bot, then list
@@ -224,10 +225,18 @@ Telegram, and again when it is back; an instance without Telegram passes the ale
 `lights_ignore` (default `light.*_screen`) keeps lights that are not lights, such as a tablet
 screen from Browser Mod, out of the count of lights on.
 
+With `heating:` the character watches the heating and **never commands it**: once a minute it
+reads the thermostat, the temperatures and who is at home, and alerts on Telegram (by day, once per
+episode) when the thermostat is in "away" with someone at
+home, or when everybody is out with the heating on. It also estimates the gas of each day from the
+temperatures (k × (indoor − outdoor − 3) Smc, k 0.61–0.86) and answers "how much gas this month?"
+in chat, always as an estimate. See `heating:` in the example personal file.
+
 Each instance can have its own switches and voice: `talk_switch` ("can talk": off means no chatter,
 only chat answers and urgent alerts; the pages cube stays silent unless it is on, and then shows
 its sentences as pages, with a neutral persona of its own), `voice_switch`, and a speaker and voice
-picked from the dashboard (`voice_player_select`, `voice_select`, `voices`).
+picked from the dashboard (`voice_player_select`, `voice_select`, `voices`). `voices` can also map
+names to engines (`{tts, language, options}`), and `voice_fallback` speaks when the engine fails.
 
 ### Pages mode (no character)
 

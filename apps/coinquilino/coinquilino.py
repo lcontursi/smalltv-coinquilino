@@ -62,10 +62,11 @@ import grafici
 import pagine
 import mente
 import meteo
+import riscaldamento
 
 CHARACTERS = {"bandit": bandit, "alessio": alessio, "pagine": pagine}
 
-VERSION = "3.12.1"
+VERSION = "3.14.0"
 
 FONT_URL = ("https://raw.githubusercontent.com/google/fonts/main/ofl/silkscreen/"
             "Silkscreen-Regular.ttf")
@@ -653,7 +654,11 @@ class Coinquilino(hass.Hass):
         self.voice_player_select = a.get("voice_player_select")   # es. input_select.alessio_altoparlante
         self.voice_select = a.get("voice_select")                 # es. input_select.alessio_voce
         vs = a.get("voices") or []
+        # 3.14: voices puo' essere un dizionario nome -> {tts, language, options}: ogni voce col suo motore
+        self.voice_map = {str(k): v for k, v in vs.items() if isinstance(v, dict)} if isinstance(vs, dict) else {}
         self.voices = [str(v) for v in ([vs] if isinstance(vs, str) else vs)]
+        self.voice_fallback = a.get("voice_fallback")             # 3.14: la voce se il motore non risponde
+        self._voce_giu = 0.0                                      # fino a quando usare la riserva
         # 3.8.1: "sa parlare" (chiacchiere e frasi spontanee; la chat risponde comunque)
         self.talk_switch = a.get("talk_switch")                   # es. input_boolean.cubo_parla
         self.model = a.get("model", "claude-haiku-5-5")
@@ -772,6 +777,9 @@ class Coinquilino(hass.Hass):
             self.cube_alert_min = 30.0
         self._fail_since = None
         self._fail_warned = False
+        # 3.13 (EV): il riscaldamento, guardato e mai comandato
+        h = a.get("heating") or {}
+        self.heating = h if isinstance(h, dict) and h.get("climate") else None
         # 3.12: luci che non sono luci (lo schermo del tablet di Browser Mod), escluse dai conti
         ign = a.get("lights_ignore", ["light.*_screen"])
         self.lights_ignore = [str(x) for x in (ign if isinstance(ign, list) else [ign]) if x]
@@ -857,13 +865,18 @@ class Coinquilino(hass.Hass):
                              if time.time() - float(v) < CHATTER_REPEAT}
         # la mente: ricordi lunghi, carattere, eta', promemoria, galleria dei disegni
         self.mem.setdefault("nascita", date.today().isoformat())
-        self.ricordi = mente.Ricordi(self.mem.get("ricordi"))
+        self.ricordi = mente.Ricordi(self.mem.get("ricordi"), self.mem.get("ricordi_tolti"))
         self.ricordi.scadi()
         self.carattere = mente.Carattere(self.mem.get("carattere"))
         self.mem.setdefault("promemoria", [])
         self.mem.setdefault("galleria", [])
         self.mem.pop("notizie_regista", None)  # 2.1: assorbito da notizie_dette
         self.mem.setdefault("curiosita", [])
+        if self.heating and not self.pagine:
+            self.risc = riscaldamento.Riscaldamento(self.heating, self.mem.get("riscaldamento"))
+            self.run_every(self._risc_turn, "now+65", 60)
+        else:
+            self.risc = None
         self.last_spoken = None             # {kind, text, t}: a cosa si riferisce un 👍/👎
         self.drawing_kept = None            # (titolo, righe) dell'ultimo disegno
         if self.anni is not None:
@@ -1532,6 +1545,7 @@ class Coinquilino(hass.Hass):
     def _mem_save(self):
         if hasattr(self, "ricordi"):
             self.mem["ricordi"] = self.ricordi.to_json()
+            self.mem["ricordi_tolti"] = list(self.ricordi.tolti)
             self.mem["carattere"] = self.carattere.to_json()
         days = sorted(self.mem["giorni"])
         for d in days[:-14]:                          # tiene due settimane
@@ -2441,7 +2455,8 @@ class Coinquilino(hass.Hass):
             self._voice(text, kind)
 
     def _voice(self, text, kind):
-        """Dice la frase ad alta voce (solo i tipi in voice_kinds, mai di notte)."""
+        """Dice la frase ad alta voce (solo i tipi in voice_kinds, mai di notte, mai se chi e' in
+        `presence` e' fuori: 3.13.1)."""
         player, lingua = self._voice_choice()
         if not player or kind not in self.voice_kinds:
             return
@@ -2449,20 +2464,70 @@ class Coinquilino(hass.Hass):
             return                                             # non parla sopra al citofono
         if self.voice_switch and self.get_state(self.voice_switch) == "off":
             return                                             # zittito dalla plancia
+        if (self.listeners or self.get_state("person")) and not self._listening():
+            return                                             # fuori casa: resta il testo
         if self._is_night() and kind not in ("chat", "say", "reminder"):   # di notte solo se interpellato
             return
         try:
             if self.voice_volume is not None:
                 self.call_service("media_player/volume_set", entity_id=player,
                                   volume_level=float(self.voice_volume))
-            extra = {"language": lingua} if lingua else {}
-            if self.voice_options:
-                extra["options"] = dict(self.voice_options)
-            self.call_service("tts/speak", entity_id=self.voice_tts,
-                              media_player_entity_id=player, message=text,
-                              cache=True, **extra)
+            riserva = str(self.voice_fallback or "")
+            if riserva and riserva != lingua and self.ha_url and self.cfg.get("ha_mcp_token"):
+                threading.Thread(target=self._voice_sicura, args=(player, text, lingua, riserva),
+                                 daemon=True).start()
+            else:
+                self._voice_parla(player, text, lingua)
         except Exception as e:
             self.log(f"voce non disponibile: {e}", level="WARNING")
+
+    def _voice_motore(self, nome):
+        """3.14: (motore, lingua, opzioni) di una voce. Un nome fuori da `voices` e' la lingua
+        di voice_tts, come prima."""
+        v = self.voice_map.get(nome or "")
+        if v is not None:
+            return v.get("tts") or self.voice_tts, v.get("language"), dict(v.get("options") or {})
+        return self.voice_tts, nome, dict(self.voice_options)
+
+    def _voice_parla(self, player, text, nome):
+        motore, lingua, opzioni = self._voice_motore(nome)
+        extra = {"language": lingua} if lingua else {}
+        if opzioni:
+            extra["options"] = opzioni
+        self.call_service("tts/speak", entity_id=motore, media_player_entity_id=player,
+                          message=text, cache=True, **extra)
+
+    def _voice_sicura(self, player, text, nome, riserva):
+        """3.14: prima fa preparare la frase a Home Assistant (resta nella sua cache, quindi non si
+        paga due volte); se il motore non risponde o la quota e' finita, parla la voce di riserva.
+        tts/speak da solo non dice se e' andata male."""
+        try:
+            if time.time() >= self._voce_giu:
+                errore = self._voice_prepara(text, nome)
+                if errore:
+                    self._voce_giu = time.time() + 600
+                    self.log(f"voce {nome}: {errore}; per 10 minuti uso {riserva}", level="WARNING")
+            self._voice_parla(player, text, riserva if time.time() < self._voce_giu else nome)
+        except Exception as e:
+            self.log(f"voce non disponibile: {e}", level="WARNING")
+
+    def _voice_prepara(self, text, nome):
+        """Genera l'audio. Ritorna None se c'e', altrimenti il motivo (senza token ne' indirizzi)."""
+        motore, lingua, opzioni = self._voice_motore(nome)
+        body = {"engine_id": motore, "message": text, "cache": True}
+        if lingua:
+            body["language"] = lingua
+        if opzioni:
+            body["options"] = opzioni
+        try:
+            r = requests.post(self.ha_url + "/api/tts_get_url", json=body, timeout=10,
+                              headers={"Authorization": f"Bearer {self.cfg['ha_mcp_token']}"})
+            if r.status_code != 200:
+                return f"Home Assistant risponde {r.status_code}"
+            a = requests.get(self.ha_url + r.json()["path"], timeout=25)
+            return None if a.status_code == 200 and len(a.content) > 500 else "audio non generato"
+        except (requests.RequestException, ValueError, KeyError) as e:
+            return type(e).__name__
 
     def _voice_choice(self):
         """3.8.1: (altoparlante, voce). Dalla plancia se ci sono gli input_select, altrimenti
@@ -2485,7 +2550,8 @@ class Coinquilino(hass.Hass):
                 (self.voice_player_select,
                  sorted((self.get_state("media_player") or {}).keys()), self.voice_player),
                 (self.voice_select, list(dict.fromkeys(
-                    ([self.voice_language] if self.voice_language else []) + self.voices)), self.voice_language)):
+                    ([self.voice_language] if self.voice_language and not self.voice_map else [])
+                    + self.voices)), self.voice_language)):
             if not ent or not options:
                 continue
             try:
@@ -3896,6 +3962,11 @@ class Coinquilino(hass.Hass):
             t = self._indoor_temp()
             if t:
                 out.append(f"Temperatura in casa: {t[0]:.0f} gradi.")
+        if getattr(self, "risc", None) and re.search(r"consum|gas\b|riscald|caldaia|termosif|bollett|tado|metano",
+                                   chat_text or "", re.I):
+            r = self.risc.testo()
+            if r:
+                out.append("Riscaldamento (dati tuoi, dilli con questi numeri): " + r)
         temi = {k: v for k, v in self._temi().items() if k != "_data"}
         if temi:
             out.append("Argomenti già detti oggi (non ripeterli se non te lo chiedono): "
@@ -4550,9 +4621,13 @@ class Coinquilino(hass.Hass):
         oggi_ev = (g.get(ieri, {}).get("eventi") or []) + (g.get(today.isoformat(), {}).get("eventi") or [])
         chats = [f"{c['da']}: {c['testo']} / Tu: {c['risposta']}" for c in self.mem.get("chat", [])[-12:]
                  if not mente.comando(c["testo"])]         # ricordati / dimentica / promemoria: gia' fatti
+        # 3.13.1 (EY): ai ricordi solo le chat di ieri e di oggi; rileggendo sempre le ultime 12
+        # tornavano ogni notte parole di settimane prima
+        nuove = [f"{c['da']}: {c['testo']} / Tu: {c['risposta']}" for c in self.mem.get("chat", [])[-12:]
+                 if not mente.comando(c["testo"]) and str(c.get("t") or "")[:10] >= ieri]
         diario = g.get(ieri, {}).get("diario") or ""
         reqs = []
-        if oggi_ev or chats:
+        if oggi_ev or nuove:
             mem_list = [f"[{r['tipo']}, dal {r['dal']}, ultima volta {r['ultimo']}] {r['testo']}"
                         for r in self.ricordi.items]
             task = [
@@ -4573,7 +4648,8 @@ class Coinquilino(hass.Hass):
                 "(racconti, disegni, diario, chiacchiere: lo sai gia'); uscite, rientri e orari delle "
                 "persone (ognuno fa la sua vita, non si sorveglia nessuno); nomi di dispositivi, luci, "
                 "condizionatori e comandi che esegui (sono dati di casa); richieste su come funzioni tu "
-                "o sul programma."
+                "o sul programma; parole isolate, prove, saluti e richieste del momento (una canzone da "
+                "mettere, una luce): se non capisci cosa significa, non e' un ricordo; feste e stagioni."
                 + (" Non si parla più di: " + ", ".join(self.carattere.bloccati)
                    + " (la famiglia l'ha chiesto): toglili e non aggiungerne." if self.carattere.bloccati else ""),
                 "Niente ricordi sul tuo modo di parlare, sulle frasi o i versi che dici spesso, o su "
@@ -4584,8 +4660,10 @@ class Coinquilino(hass.Hass):
                 "false}, ...]</ricordi>."]
             data = (["Ricordi attuali:"] + (mem_list or ["(nessuno)"])
                     + ["Fatti di ieri e di oggi:"] + (oggi_ev[-60:] or ["(nessuno)"])
-                    + ["Chat recenti:"] + (chats or ["(nessuna)"])
-                    + ([f"Diario di ieri: {diario}"] if diario else []))
+                    + ["Chat di ieri e di oggi:"] + (nuove or ["(nessuna)"])
+                    + ([f"Diario di ieri: {diario}"] if diario else [])
+                    + (["Ricordi cancellati dalla famiglia (non riproporli, nemmeno con altre parole):"]
+                       + self.ricordi.tolti if self.ricordi.tolti else []))
             reqs.append(self._night_req("ricordi", task, data, "</ricordi>"))
         pending = [i for i in self.mem.get("proposte") or [] if not i.get("inviata")]
         if self.spontaneous and not pending and (self.tg_chats or self.notify):
@@ -5142,6 +5220,42 @@ class Coinquilino(hass.Hass):
             minuti = int((now - self._fail_since) // 60)
             self._avvisa(f"Il cubo ({self.host}) non risponde da {minuti} minuti. "
                          "Staccalo e riattaccalo.")
+
+    def _risc_turn(self, kwargs=None, now=None):
+        """3.13 (EV): un campione al minuto; gli avvisi su Telegram. Nessun comando."""
+        try:
+            h, now = self.heating, now or datetime.now()
+            cl = self.get_state(h["climate"], attribute="all") or {}
+            at = cl.get("attributes") or {}
+            st = cl.get("state")
+            # dentro: la media dei sensori di heating.indoor (le stanze); senza, il termostato
+            vals = [self._num(e) for e in (h.get("indoor") or [])]
+            vals = [v for v in vals if v is not None]
+            dentro = sum(vals) / len(vals) if vals else riscaldamento._f(at.get("current_temperature"))
+            fo = h.get("outdoor")
+            fuori = (self._num(fo, "temperature") if str(fo).startswith("weather.") else self._num(fo)) if fo else None
+            if fuori is None:
+                fuori = self._weather_now()[1]
+            preset = None
+            if h.get("cloud_climate"):
+                preset = self.get_state(h["cloud_climate"], attribute="preset_mode")
+            people = h.get("people") or sorted((self.get_state("person") or {}).keys())
+            stati = [self.get_state(p) for p in people]
+            noti = [x for x in stati if x not in (None, "unknown", "unavailable")]
+            in_casa = sum(1 for x in noti if x == "home") if noti else None
+            avvisi = self.risc.campione(
+                now, dentro=dentro, fuori=riscaldamento._f(fuori),
+                richiesta=at.get("hvac_action") == "heating",
+                acceso=st not in (None, "off", "unavailable", "unknown"),
+                preset=preset,
+                in_casa=in_casa, notte=self._is_night(now.hour))
+            self.mem["riscaldamento"] = self.risc.to_json()
+            for testo in avvisi:
+                self.log(f"riscaldamento: {testo}")
+                if self.tg_chats and self.tg_notify:
+                    self._tg_notify(testo, "riscaldamento")
+        except Exception as e:
+            self.log(f"riscaldamento: {e}", level="WARNING")
 
     def _cubo_risponde(self):
         """Il cubo risponde: se avevamo avvisato, si dice che e' tornato."""
