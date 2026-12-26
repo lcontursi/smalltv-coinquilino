@@ -259,13 +259,19 @@ DI = r"(?:(?:di|del|dello|della|degli|dei|delle)\s+)?"       # "di aerei", "degl
 
 def comando(text, adesso=None):
     """("ricorda", testo) | ("dimentica", testo) | ("riparla", testo) | ("promemoria", quando, cosa) |
-    ("promemoria?", cosa) se non si capisce l'ora | None."""
+    ("promemoria?", cosa) se non si capisce l'ora | None. quando e' "rientro" per «quando torno»."""
     adesso = adesso or datetime.now()
     t = " ".join(text.strip().split())
     t = re.sub(r"^(alessio|bandit)[,!:]?\s+", "", t, flags=re.I)
-    m = re.match(r"(?:ricordami|ricordati(?=\s+di\s))\s+(?:di\s+|che\s+)?(.+)", t, re.I)
+    m = re.match(r"(?:(?:e|poi|dopo|allora|ok)[,\s]+)*(?:ricordami|ricordati(?=\s+di\s)|"
+                 r"(?:mi\s+ricordi|(?:mi\s+)?puoi\s+ricordar(?:mi|e))(?=\s+di\s))"
+                 r"\s+(?:di\s+|che\s+)?(.+)", t, re.I)
     if m:
-        rest = m.group(1)
+        rest = m.group(1).rstrip(" ?!.")
+        r = re.search(r"[\s,]+(?:quando|appena)\s+(?:rientro|torno|rincaso|(?:arrivo|sono)\s+a\s+casa)"
+                      r"(?:\s+a\s+casa)?$", rest, re.I)
+        if r:                                             # 3.15.1 (FG): al rientro, senza un'ora
+            return ("promemoria", "rientro", rest[:r.start()].strip(" .,"))
         r = re.search(r"\s+tra\s+(\d+)\s+(minut[oi]|or[ae])\s*$", rest, re.I)
         if r:
             n = int(r.group(1))

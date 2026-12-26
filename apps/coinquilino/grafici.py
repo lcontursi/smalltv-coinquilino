@@ -537,6 +537,40 @@ def schermata_batterie(voci, font):
     return _done(img)
 
 
+def colore_gradi(t, freddo=17.0, caldo=22.0):
+    """3.15: dal blu (freddo) all'arancio (caldo), sfumando in mezzo."""
+    k = max(0.0, min(1.0, (t - freddo) / (caldo - freddo)))
+    return tuple(int(a + (b - a) * k) for a, b in zip(BLUE, ORANGE, strict=True))
+
+
+def w_gradi(d, c, t, nome, font, lo=15.0, hi=25.0):
+    """3.15: come w_anello, ma per una temperatura: l'anello si riempie da `lo` a `hi`."""
+    px_nome = 13 if c.w < 90 else 14
+    r = max(10, min(c.w / 2 - 3, (c.h - px_nome - 8) / 2, 52))
+    cx, cy = c.cx, c.cy - (px_nome + 4) / 2
+    larg = max(4, r * .3)
+    box = [(cx - r) * S, (cy - r) * S, (cx + r) * S, (cy + r) * S]
+    d.ellipse(box, outline=GRID, width=int(larg * S))
+    v = max(0.0, min(1.0, (t - lo) / (hi - lo)))
+    if v > 0:
+        d.arc(box, -90, -90 + 360 * v, fill=colore_gradi(t), width=int(larg * S))
+    d.text((cx * S, cy * S), f"{t:.1f}°".replace(".", ","), font=_font(font, max(9, int(r * .5))), fill=INK,
+           anchor="mm")
+    while px_nome > 9 and d.textlength(nome, font=_font(font, px_nome)) / S > c.w:
+        px_nome -= 1
+    d.text((cx * S, (cy + r + 4) * S), nome, font=_font(font, px_nome), fill=INK, anchor="mt")
+
+
+def schermata_stanze(voci, fuori, font):
+    """3.15: voci: [(nome, gradi)], un anello per stanza (al massimo 8); fuori: gradi o None."""
+    img, d = _canvas(FULL_W, FULL_H)
+    _titolo(d, "Stanze" if fuori is None else f"Stanze · fuori {fuori:.0f}°", font)
+    voci = voci[:8]
+    for c, (nome, t) in zip(griglia(len(voci)), voci, strict=True):
+        w_gradi(d, c, t, nome[:14], font)
+    return _done(img)
+
+
 def schermata_termostato(attuale, obiettivo, azione, umidita, stanze, font):
     """attuale/obiettivo: gradi; azione: 'heating' | 'cooling' | 'idle' | None; umidita: % o None;
     stanze: [(nome, gradi)], le altre stanze (al massimo 3)."""

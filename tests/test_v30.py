@@ -182,7 +182,7 @@ def test_without_commanders_no_tools(make_app, cube, monkeypatch):
     app = mcp_app(make_app, cube)
     fake = ScriptedClaude(monkeypatch, ["<frase>Ciao.</frase>"])
     app._chat_reply("ciao", can_command=False)
-    assert "tools" not in fake.calls[0] and not app.mcp.calls
+    assert [t["name"] for t in fake.calls[0]["tools"]] == ["salva_promemoria"] and not app.mcp.calls
 
 
 # ------------------------------------------------------------------ il client MCP

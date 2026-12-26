@@ -54,8 +54,8 @@ pixel art.
     e quanto sono cambiate nell'ultima ora, le luci accese), l'**orologio** con il meteo fuori e il
     prossimo appuntamento, la **casa a icone** (luci, clima, temperatura, umidità, porte), la
     **corrente** (con `power_sensor` / `energy_sensor`), **Home Assistant** stesso (CPU, memoria,
-    disco e carico, dall'integrazione System Monitor) e l'**attività** di oggi (per esempio i passi,
-    `activity_entities`);
+    disco e carico, dall'integrazione System Monitor), l'**attività** di oggi (per esempio i passi,
+    `activity_entities`) e le **stanze** (un anello per termometro, con i nomi dati in `rooms`);
   - solo quando servono: le **batterie** (una sotto `battery_screen_below`, 30% di norma), il
     **termostato** finché è acceso, **in riproduzione** (copertina, titolo, artista, avanzamento)
     mentre un `media_player` suona, **porte e finestre** quando una è aperta;
@@ -66,7 +66,7 @@ pixel art.
   del mattino confronta oggi con ieri.
 - **Agenda** — le voci con l'ora e gli appuntamenti vicini li dice sul cubo e li manda sul telefono,
   con date "umane" (*"domani alle 18"*, *"sabato"*); *"ricordami di … alle 18"* in chat finisce nella
-  tua lista, *"fatto …"* la spunta.
+  tua lista, *"… quando rientro"* te lo dice al rientro, *"fatto …"* la spunta.
 - **Aerei sopra casa** (ADS-B pubblico, senza chiave) — da dove viene e dove va l'aereo che passa
   sopra casa (*"un volo Aegean da Atene a Roma"*), poi modello e quota; alla finestra e su un radar.
   La rotta si dice solo se l'aereo sta più o meno sulla strada fra le due città (un numero di volo
@@ -243,7 +243,7 @@ niente chiacchiere, solo risposte in chat e avvisi urgenti; il cubo a pagine sta
 è acceso, e allora mostra le sue frasi come pagine, con una personalità neutra sua),
 `voice_switch`, e altoparlante e voce scelti dalla plancia (`voice_player_select`, `voice_select`,
 `voices`; con `voices` a nomi ogni voce ha il suo motore, `{tts, language, options}`, e
-`voice_fallback` parla se il motore non risponde).
+`voice_fallback` (un nome o un elenco in ordine) parla se il motore non risponde).
 
 ### Modalità a pagine (senza personaggio)
 

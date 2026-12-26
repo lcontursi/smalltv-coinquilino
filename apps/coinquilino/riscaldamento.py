@@ -82,7 +82,8 @@ class Riscaldamento:
         if self._episodio("fuori_casa", via, ts, c["away_minutes"] * 60, notte):
             avvisi.append("Il Tado è in \"Fuori casa\" ma qualcuno è in casa: se avete freddo, "
                           "rimettetelo su \"In casa\".")
-        vuota = in_casa == 0 and acceso
+        # 3.15.1 (FG): gia' in "Fuori casa" (l'automazione di HA, o qualcuno a mano): niente da dire
+        vuota = in_casa == 0 and acceso and preset != "away"
         if self._episodio("vuota", vuota, ts, c["empty_minutes"] * 60, notte):
             avvisi.append(f"Siete tutti fuori da più di {c['empty_minutes']:g} minuti e il riscaldamento "
                           "è acceso. Se starete fuori a lungo, conviene metterlo in \"Fuori casa\".")

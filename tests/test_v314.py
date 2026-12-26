@@ -66,7 +66,7 @@ def test_fallback_when_engine_fails_then_retries(make_app, monkeypatch):
     assert len(chiesti) == 1                                 # per 10 minuti non riprova
     assert "finto" not in str(app.logs)
     monkeypatch.setattr(coinquilino.requests, "get", lambda u, **k: _R())
-    app._voce_giu = 0
+    app._voce_giu = {}
     app._voice("Tre", "chat")
     assert _detto(app)[-1]["entity_id"] == "tts.gemini"
 
@@ -77,3 +77,27 @@ def test_menu_shows_the_names(make_app):
     app._voice_options_fill()
     opts = [kw["options"] for s, kw in app.services if s == "input_select/set_options"]
     assert opts == [["Gemini", "Elsa"]]
+
+
+def test_fallbacks_are_tried_in_order(make_app, monkeypatch):
+    voci = {"Gemini": VOCI["Gemini"], "Lite": {"tts": "tts.lite", "language": "it-IT"}, "Elsa": VOCI["Elsa"]}
+    app, _ = _app(make_app, monkeypatch, _R(), voices=voci)
+    app.voice_fallback = ["Lite", "Elsa"]
+    finite, provate = {"Gemini"}, []
+
+    def prepara(text, nome):
+        provate.append(nome)
+        return "audio non generato" if nome in finite else None
+    monkeypatch.setattr(app, "_voice_prepara", prepara)
+    app._voice("Uno", "chat")
+    finite.add("Lite")                                       # finisce anche la quota della seconda
+    app._voice("Due", "chat")
+    app._voice("Tre", "chat")
+    assert [k["entity_id"] for k in _detto(app)] == ["tts.lite", "tts.edge", "tts.edge"]
+    assert provate == ["Gemini", "Lite", "Lite"]             # chi ha appena fallito non si riprova
+
+
+def test_fallback_option_one_or_many(make_app):
+    assert make_app(dict(BASE, voice_fallback="Elsa")).voice_fallback == ["Elsa"]
+    assert make_app(dict(BASE, voice_fallback=["Lite", "Elsa"])).voice_fallback == ["Lite", "Elsa"]
+    assert make_app(BASE).voice_fallback == []

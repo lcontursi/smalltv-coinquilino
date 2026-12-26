@@ -148,19 +148,20 @@ def test_no_tool_without_control_or_with_switch_off(make_app, cube, monkeypatch)
     fake = FakeTool(monkeypatch, text="<frase>In casa sono accese: Luce studio.</frase>")
     app = obey(make_app(dict(CTL, host=cube.host, control=[]), states=HOUSE))
     assert app._chat_reply("ho lasciato luci accese?") == "In casa sono accese: Luce studio."
-    assert "tools" not in fake.calls[0] and "Luci accese adesso: Luce studio." in \
+    assert [t["name"] for t in fake.calls[0]["tools"]] == ["salva_promemoria"]      # niente comandi alla casa
+    assert "Luci accese adesso: Luce studio." in \
         fake.calls[0]["messages"][0]["content"]
     states = dict(HOUSE, **{"input_boolean.comandi": {"state": "off", "attributes": {}}})
     app = obey(make_app(dict(CTL, host=cube.host, control_switch="input_boolean.comandi"), states=states))
     app._chat_reply("spegni la luce")
-    assert "tools" not in fake.calls[-1]
+    assert [t["name"] for t in fake.calls[-1]["tools"]] == ["salva_promemoria"]
 
 
 def test_cannot_command_flag(make_app, cube, monkeypatch):
     fake = FakeTool(monkeypatch, text="<frase>Ciao!</frase>")
     app = obey(make_app(dict(CTL, host=cube.host), states=HOUSE))
     app._chat_reply("spegni la luce", sender="Anna", can_command=False)
-    assert "tools" not in fake.calls[0]
+    assert [t["name"] for t in fake.calls[0]["tools"]] == ["salva_promemoria"]
 
 
 def test_reply_callback_gets_answer_and_confirm_flag(make_app, cube, monkeypatch):
@@ -215,7 +216,8 @@ def test_telegram_family_chats_but_cannot_command(make_app, cube, monkeypatch):
     FakeTool(monkeypatch, text="<frase>Ciao Anna!</frase>")
     app = tg_app(make_app, cube, monkeypatch)
     app._tg_bus("telegram_text", {"chat_id": 222, "text": "spegni la luce", "id": 6}, {})
-    assert sent(app)[-1] == {"chat_id": 222, "message": "Ciao Anna!"}
+    assert {k: v for k, v in sent(app)[-1].items() if k != "message_tag"} == \
+        {"chat_id": 222, "message": "Ciao Anna!"}
 
 
 def test_telegram_unknown_chat_ignored_and_duplicates_once(make_app, cube, monkeypatch):
@@ -269,6 +271,7 @@ def test_real_home_assistant_event_shape(make_app, cube, monkeypatch):
         "text": "Ciao", "user_id": 111, "from_first": "Mario", "from_last": "R",
         "bot": {"config_entry_id": "01ABC", "id": 9, "first_name": "Alessio", "last_name": None,
                 "username": "ha_alessio_bot"}}, {})
+    assert sent(app)[-1].pop("message_tag").startswith("coinquilino-")
     assert sent(app)[-1] == {"chat_id": 111, "message": "Ciao zio!"}
 
 

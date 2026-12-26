@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.15.1
+
+- **Telegram replies are understood.** When you reply to a message, its text reaches Claude; alerts
+  sent in the last 24 hours are part of the conversation, and older exchanges carry their date.
+- **Reminders that exist.** "mi ricordi di …?" works too, and so does "quando rientro" (said when
+  you are back home). Claude saves reminders with a tool, so "remind me to put it back" knows what
+  "it" is; a reminder promised but not saved is never announced.
+- **Heating.** No "everybody is out" alert when the thermostat is already in its away preset
+  (needs `heating.cloud_climate`).
+
+## 3.15.0
+
+- **Rooms screen.** One ring per thermometer, the temperature in the middle, from blue (cold) to
+  orange (warm), the outside temperature in the title; in turn with the other screens, up to 4 times
+  a day. It lists `rooms` (or, without it, the `indoor_temperature` sensors).
+- **Room names** (`rooms`: entity → name, or just a list of entities). The names are used on every
+  screen and in what the character says, instead of the Home Assistant names.
+
+## 3.14.1
+
+- **More than one fallback voice.** `voice_fallback` can be a list, tried in order: useful when each
+  model has its own free daily quota (Gemini Flash, then Flash-Lite, then Edge TTS). A voice that
+  fails is left alone for 10 minutes.
+
 ## 3.14.0
 
 - **Each voice with its own engine.** `voices` can be a map, name → `{tts, language, options}`: the

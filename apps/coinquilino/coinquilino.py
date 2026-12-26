@@ -66,7 +66,7 @@ import riscaldamento
 
 CHARACTERS = {"bandit": bandit, "alessio": alessio, "pagine": pagine}
 
-VERSION = "3.14.0"
+VERSION = "3.15.1"
 
 FONT_URL = ("https://raw.githubusercontent.com/google/fonts/main/ofl/silkscreen/"
             "Silkscreen-Regular.ttf")
@@ -295,7 +295,7 @@ TOPIC = {"vetrina": "me.showcase",
     "schermo_batterie": "screen.battery", "schermo_termostato": "screen.thermostat",
     "schermo_orologio": "screen.clock", "schermo_icone": "screen.icons", "schermo_musica": "screen.music",
     "schermo_porte": "screen.doors", "schermo_attivita": "screen.activity", "urgent": "home.urgent",
-    "schermo_sistema": "screen.system",
+    "schermo_sistema": "screen.system", "schermo_stanze": "screen.rooms",
     "room_change": "home.temperature", "agenda": "home.agenda",
 }
 KIND_OF = {v: k for k, v in TOPIC.items()}          # nome pubblico -> interno (voice_kinds)
@@ -310,7 +310,7 @@ CHATTER_EVERY = {"giorno": 240, "sole": 120, "claude": 90, "grafico_claude": 180
                  "schermo_meteo": 120, "schermo_casa": 90, "schermo_consumi": 120, "vetrina": 5,
                  "agenda": 120, "schermo_batterie": 120, "schermo_termostato": 90,
                  "schermo_orologio": 90, "schermo_icone": 90, "schermo_musica": 20, "schermo_porte": 60,
-                 "schermo_attivita": 180, "schermo_sistema": 120}
+                 "schermo_attivita": 180, "schermo_sistema": 120, "schermo_stanze": 90}
 
 # 2.0: quante volte al giorno al massimo, per tipo di chiacchiera (chatter_day_max le cambia).
 # Nel log del 04-05/11 le chiacchiere erano quasi tutte notizie, meteo e "chi c'e' in casa"
@@ -319,7 +319,7 @@ CHATTER_DAY = {"notizia": 5, "meteo": 4, "previsioni": 3, "casa": 3, "chi": 2, "
                "api": 1, "grafico_meteo": 3, "schermo_meteo": 3, "schermo_casa": 3, "schermo_consumi": 3,
                "vetrina": 99, "agenda": 4, "schermo_batterie": 3, "schermo_termostato": 3,
                "schermo_orologio": 4, "schermo_icone": 3, "schermo_musica": 6, "schermo_porte": 4,
-               "schermo_attivita": 2, "schermo_sistema": 2}
+               "schermo_attivita": 2, "schermo_sistema": 2, "schermo_stanze": 4}
 
 # 2.1 (BM, BO, BT, BW): argomenti gia' detti oggi, riconosciuti dal testo della frase. Il regista
 # li riceve; avvisi e chiacchiere che li ripeterebbero tacciono
@@ -403,6 +403,34 @@ def dec(x):
 
 def gradi(x):
     return "un grado" if dec(x) == "1" else f"{dec(x)} gradi"
+
+
+# 3.15.1 (FG): un promemoria esiste solo se lo salva il codice; Claude lo chiede con questo strumento
+PROMEMORIA_TOOL = {
+    "name": "salva_promemoria",
+    "description": (
+        "Salva un promemoria, solo quando la persona ti chiede nel suo messaggio di ricordarle qualcosa. "
+        "E' l'unico modo per ricordarglielo davvero."),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "cosa": {"type": "string",
+                     "description": "cosa fare, all'infinito e comprensibile da sola, senza pronomi "
+                                    "(non 'rimetterlo a posto' ma 'rimettere il riscaldamento su In casa')"},
+            "quando": {"type": "string",
+                       "description": "data e ora AAAA-MM-GGTHH:MM, oppure 'rientro' per quando la persona "
+                                      "torna a casa, oppure 'da chiedere' se non si capisce"},
+        },
+        "required": ["cosa", "quando"],
+    },
+}
+PROMEMORIA_RULE = (
+    "Se ti chiede di ricordarle qualcosa usa lo strumento salva_promemoria: senza, il promemoria non "
+    "esiste, quindi non dire mai che lo ricorderai. Se il messaggio dice 'lo', 'quello' o simili, si "
+    "riferisce prima di tutto al messaggio a cui sta rispondendo, se c'e', poi all'ultima cosa detta; se "
+    "non e' chiaro chiedi, non indovinare.")
+PROMESSA = re.compile(r"\b(?:te|ve)\s+l[oaie]\s+ricord(?:o|er[oò])\b|\bricorder[oò]\b", re.I)
+PRONOME = re.compile(r"^\w+r(?:lo|la|li|le)\b|^(?:quello|questo|quella cosa)\b", re.I)
 
 
 def dato(text):
@@ -569,7 +597,11 @@ class Coinquilino(hass.Hass):
         # 2.0: consumi (facoltativi) e temperature delle stanze che cambiano
         self.power_sensor = a.get("power_sensor")             # es. sensor.casa_potenza (W)
         self.energy_sensor = a.get("energy_sensor")           # es. sensor.casa_energia_oggi (kWh, da mezzanotte)
-        self.room_change = float(a.get("room_change_degrees", 1.5))   # in un'ora: vale la pena dirlo
+        self.room_change = float(a.get("room_change_degrees", 1.5))
+        # 3.15: i termometri delle stanze, con i loro nomi (entita' -> nome, o solo un elenco)
+        ro = a.get("rooms") or {}
+        self.rooms = {str(k): str(v or "") for k, v in ro.items()} if isinstance(ro, dict) \
+            else {str(e): "" for e in ([ro] if isinstance(ro, str) else ro)}   # in un'ora: vale la pena dirlo
         # 3.4: schermate che compaiono solo quando servono (batterie basse, riscaldamento acceso)
         be = a.get("battery_entities") or []                  # senza: tutti i sensori con device_class battery
         self.battery_ents = [be] if isinstance(be, str) else list(be)
@@ -657,8 +689,10 @@ class Coinquilino(hass.Hass):
         # 3.14: voices puo' essere un dizionario nome -> {tts, language, options}: ogni voce col suo motore
         self.voice_map = {str(k): v for k, v in vs.items() if isinstance(v, dict)} if isinstance(vs, dict) else {}
         self.voices = [str(v) for v in ([vs] if isinstance(vs, str) else vs)]
-        self.voice_fallback = a.get("voice_fallback")             # 3.14: la voce se il motore non risponde
-        self._voce_giu = 0.0                                      # fino a quando usare la riserva
+        # 3.14: la voce se il motore non risponde; 3.14.1: anche piu' d'una, in ordine
+        fb = a.get("voice_fallback") or []
+        self.voice_fallback = [str(v) for v in (fb if isinstance(fb, list) else [fb]) if v]
+        self._voce_giu = {}                                       # voce -> fino a quando non provarla
         # 3.8.1: "sa parlare" (chiacchiere e frasi spontanee; la chat risponde comunque)
         self.talk_switch = a.get("talk_switch")                   # es. input_boolean.cubo_parla
         self.model = a.get("model", "claude-haiku-5-5")
@@ -789,6 +823,7 @@ class Coinquilino(hass.Hass):
         self.spontaneous = bool(a.get("spontaneous", True))           # idee, domande, riassunto
         ia = a.get("ideas_avoid") or []
         self.ideas_avoid = [ia] if isinstance(ia, str) else [str(x) for x in ia]   # argomenti da evitare
+        self.tg_tag = {}                                              # etichetta -> testo appena mandato
         self.tg_sent = {}                                             # n -> (tipo, testo) per 👍/👎
         self.tg_voted = set()                                         # pulsanti gia' premuti
         self.notify = a.get("notify")                            # es. notify.mobile_app_telefono
@@ -949,7 +984,8 @@ class Coinquilino(hass.Hass):
             self.listen_state(self._chat, self.chat_entity)
         if self.tg_chats:
             self.listen_event(self._avviso_arriva, "coinquilino_avviso")    # 3.12: avvisi delle altre istanze
-            for ev in ("telegram_text", "telegram_command", "telegram_callback", "telegram_attachment"):
+            for ev in ("telegram_text", "telegram_command", "telegram_callback", "telegram_attachment",
+                       "telegram_sent"):
                 self.listen_event(self._tg_bus, ev)
             if self.tg_event:
                 self.listen_state(self._tg_entity, self.tg_event, attribute="all")
@@ -1534,7 +1570,7 @@ class Coinquilino(hass.Hass):
 
     def _mem_load(self):
         try:
-            with open(self._mem_path()) as f:
+            with open(self._mem_path(), encoding="utf-8") as f:
                 m = json.load(f)
         except (OSError, ValueError):
             m = {}
@@ -1553,7 +1589,7 @@ class Coinquilino(hass.Hass):
         self.mem["chat"] = self.mem["chat"][-20:]
         tmp = self._mem_path() + ".tmp"
         try:
-            with open(tmp, "w") as f:
+            with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(self.mem, f, ensure_ascii=False, indent=1)
             os.replace(tmp, self._mem_path())
         except OSError as e:
@@ -1658,26 +1694,33 @@ class Coinquilino(hass.Hass):
         except Exception:
             pass
 
-    def _chat_reply(self, text, sender=None, can_command=True, remote=None, reply=None, aloud=True):
+    def _chat_reply(self, text, sender=None, can_command=True, remote=None, reply=None, aloud=True,
+                    citato=None):
         """Risponde a un messaggio. sender: chi scrive (predefinito chat_from); can_command: puo'
         comandare la casa; remote: scrive da fuori casa (None = lo si capisce dalla presenza);
-        reply(testo, conferma=bool): dove mandare la risposta oltre al cubo (es. Telegram)."""
+        reply(testo, conferma=bool): dove mandare la risposta oltre al cubo (es. Telegram).
+        citato: il testo del messaggio a cui la persona sta rispondendo (3.15.1)."""
         sender = sender or self.chat_from
         ls = self.last_spoken
         if ls and ls["kind"] != "chat" and time.time() - ls["t"] < 600:
             self.carattere.segna(ls["kind"], "risposte")        # ha risposto a quello che ha detto
         answer, mood, cost = None, None, "free (fallback)" if self.api_key else "free"
         ask = False                                             # la risposta chiede un si'/no
-        command = self._pending_answer(text, sender) or self._todo_done(text) or self._chat_command(text)
+        command = self._pending_answer(text, sender) or self._todo_done(text) \
+            or self._chat_command(text, sender)
         self._L("QUEUE", "free" if command else self._cost("chat"), "chat",
                 "chat.command" if command else "chat.message", f"{sender}: {text}")
         if command:
             answer, cost = command, "free"
         elif self.api_key:
             try:
-                answer, mood, ask = self._chat_claude(text, sender, can_command, remote)
+                answer, mood, ask = self._chat_claude(text, sender, can_command, remote, citato)
                 if answer:
                     cost = "paid"
+                    if PROMESSA.search(answer):                 # promesso a parole, ma non salvato
+                        self.log(f"promemoria promesso e non salvato: {answer}", level="WARNING")
+                        answer = ("Non l'ho segnato: scrivimi «ricordami di … alle 18» oppure "
+                                  "«ricordami di … quando rientro».")
             except Budget:
                 answer = f"Per adesso ho chiacchierato abbastanza, {self.owner}: riprova più tardi!"
             except Exception as e:
@@ -1685,7 +1728,8 @@ class Coinquilino(hass.Hass):
         if not answer:
             answer = f"Non riesco a pensare adesso... riprova tra un po', {self.owner}!"
         self.mem["chat"].append({"t": datetime.now().isoformat(timespec="minutes"),
-                                 "da": sender, "testo": text, "risposta": answer})
+                                 "da": sender, "testo": text, "risposta": answer,
+                                 **({"cita": citato[:300]} if citato else {})})
         if not mente.comando(text):                             # i comandi alla memoria non sono fatti da ricordare
             self.remember(f"{sender} mi ha scritto «{text[:80]}»")
         if mood in MOODS:
@@ -1698,34 +1742,56 @@ class Coinquilino(hass.Hass):
                 self.log(f"risposta non consegnata: {e}", level="WARNING")
         return answer
 
-    def _chat_claude(self, text, sender, can_command, remote):
-        """La risposta di Claude a un messaggio -> (frase, umore, chiede_conferma)."""
-        hist = []
+    def _chat_storia(self, sender):
+        """Gli ultimi scambi e gli avvisi mandati su Telegram nelle ultime 24 ore, in ordine e con
+        l'ora: senza data una battuta di due giorni prima sembrava appena detta (3.15.1)."""
+        righe = []
         for c in self.mem["chat"][-6:]:
-            hist.append(f"{c['da']}: {c['testo']}")
-            hist.append(f"Tu: {c['risposta']}")
+            t = str(c.get("t") or "")
+            cita = f" (rispondendo a: «{c['cita']}»)" if c.get("cita") else ""
+            righe.append((t, f"{c['da']}{cita}: {c['testo']}\nTu: {c['risposta']}"))
+        if sender in [self.tg_chats.get(c) for c in (self.tg_commanders or self.tg_chats)]:
+            da = (datetime.now() - timedelta(hours=24)).isoformat(timespec="minutes")
+            for a in (self.mem.get("tg_avvisi") or [])[-4:]:
+                if a["t"] >= da:
+                    righe.append((a["t"], f"Tu (avviso mandato su Telegram): {a['testo']}"))
+        oggi = date.today().isoformat()
+        out = []
+        for t, r in sorted(righe, key=lambda x: x[0]):
+            ora = t[11:16] if t[:10] == oggi else f"{t[8:10]}/{t[5:7]} {t[11:16]}"
+            out.append(f"[{ora}] {r}" if t else r)
+        return out
+
+    def _chat_claude(self, text, sender, can_command, remote, citato=None):
+        """La risposta di Claude a un messaggio -> (frase, umore, chiede_conferma)."""
+        hist = self._chat_storia(sender)
         task = [f"{sender} ti ha scritto un messaggio (lo trovi in fondo ai dati): "
                 "rispondigli con la tua voce, in modo affettuoso e pertinente. Di solito "
                 "1-2 frasi; se ti chiede di raccontare o spiegare, al massimo 4 frasi "
-                "(400 caratteri)."]
+                "(400 caratteri).", PROMEMORIA_RULE]
         data = ["Conversazione recente:\n" + "\n".join(hist)] if hist else []
         data += self._context(full=True, chat_text=text)
         data += self._casa_dati()
-        tools = None
+        if citato:
+            data.append(f"{sender} sta rispondendo a questo messaggio: «{citato}»")
+        tools = [PROMEMORIA_TOOL]
         if can_command and self._control_on() and self.mcp:
             return self._chat_mcp(task, data, text, sender, remote)
         if can_command and self._control_on():
-            tools = [casa.TOOL]
+            tools = [casa.TOOL, PROMEMORIA_TOOL]
             task.append("Se ti chiede di accendere, spegnere o regolare luci o clima tra quelli "
                         "elencati in 'La casa', usa lo strumento comanda_casa. Se ti chiede com'è "
                         "la casa (chi c'è, luci, temperature), rispondi con i dati.")
         data.append(f"Messaggio di {sender}: {text}")
         j = self._api(OUTPUT_RULE, task, data, "chat", 2500, stop="</frase>", tools=tools)
+        segnato = self._promemoria_uso(j, sender)
         use = next((b for b in j.get("content", []) if b.get("type") == "tool_use"
                     and b.get("name") == casa.TOOL["name"]), None)
-        if use:
+        if use and casa.TOOL in tools:             # solo se il comando gli era stato permesso
             answer, ask = self._house(use.get("input") or {}, sender, remote)
-            return answer, None, ask
+            return " ".join(x for x in (segnato, answer) if x), None, ask
+        if segnato:
+            return segnato, None, False
         answer, mood = self._frase(j, "chat")
         return answer, mood, False
 
@@ -1740,10 +1806,10 @@ class Coinquilino(hass.Hass):
         """La chat con gli strumenti di Home Assistant. Le letture si fanno subito (e Claude
         risponde con i dati); i comandi passano dalle nostre conferme e dalla verifica."""
         try:
-            tools = self.mcp.for_claude()
+            tools = list(self.mcp.for_claude()) + [PROMEMORIA_TOOL]
         except Exception as e:
             self.log(f"server MCP di Home Assistant non raggiungibile: {e}", level="WARNING")
-            tools = []
+            tools = [PROMEMORIA_TOOL]
         task = task + ["Per sapere com'è la casa adesso (luci, clima, sensori, liste) usa gli strumenti "
                        "di Home Assistant in sola lettura. Per accendere, spegnere o regolare qualcosa usa "
                        "gli strumenti di comando solo se la persona lo chiede esplicitamente nel suo "
@@ -1762,6 +1828,16 @@ class Coinquilino(hass.Hass):
             j = self._api(OUTPUT_RULE, task, data, "chat", 2500, stop="</frase>",
                           tools=tools or None, extra=extra)
             uses = [b for b in j.get("content", []) if b.get("type") == "tool_use"]
+            segnato = self._promemoria_uso(j, sender)
+            if segnato:                    # il promemoria e' salvato; se c'e' anche un comando, si fa
+                acts = [u for u in uses if u["name"] != PROMEMORIA_TOOL["name"]
+                        and not self.mcp.read_only(u["name"])]
+                if not acts or self._mcp_unknown_names(acts):
+                    return segnato + (" Il comando invece non l'ho capito: ripetimelo." if acts else ""), \
+                        None, False
+                answer, ask = self._mcp_house([(u["name"], u.get("input") or {}) for u in acts],
+                                              sender, remote)
+                return f"{segnato} {answer}", None, ask
             if not uses:
                 answer, mood = self._frase(j, "chat")
                 return answer, mood, False
@@ -2159,6 +2235,9 @@ class Coinquilino(hass.Hass):
 
     def _tg_update(self, event, data):
         chat = str(data.get("chat_id", ""))
+        if event == "telegram_sent":                  # 3.15.1: il numero del messaggio appena mandato
+            testo = self.tg_tag.pop(str(data.get("message_tag") or ""), None)
+            return self._tg_ricorda(chat, data.get("message_id"), testo)
         key = (event, chat, str(data.get("id") or data.get("message_id") or ""),
                str(data.get("data") or data.get("text") or ""))
         now = time.time()
@@ -2182,8 +2261,13 @@ class Coinquilino(hass.Hass):
                                        "che vuoi, anche \"ricordami di… alle 18\".")
         if not text:
             return
+        citato, rid = None, data.get("reply_to_message_id")
+        if rid:
+            citato = (self.mem.get("tg_msgs") or {}).get(f"{chat}:{rid}") \
+                or "(un messaggio di cui non hai piu' il testo: se serve, chiedi quale)"
+        self._tg_ricorda(chat, data.get("id") or data.get("message_id"), text)
         threading.Thread(target=self._chat_reply, daemon=True, args=(text,), kwargs=dict(
-            sender=name, can_command=chat in self.tg_commanders, aloud=self.tg_aloud,
+            sender=name, can_command=chat in self.tg_commanders, aloud=self.tg_aloud, citato=citato,
             reply=lambda t, ask, c=chat: self._tg_send(c, t, ["Sì:/si, No:/no"] if ask else None))).start()
 
     def _tg_album(self, chat, name, event, data, text):
@@ -2278,9 +2362,24 @@ class Coinquilino(hass.Hass):
     def _tg_target(self):
         return {"config_entry_id": self.tg_bot} if self.tg_bot else {}
 
+    def _tg_ricorda(self, chat, mid, testo):
+        """Numero -> testo degli ultimi messaggi di ogni chat: serve quando uno viene citato."""
+        if not mid or not testo:
+            return
+        m = self.mem.setdefault("tg_msgs", {})
+        m[f"{chat}:{mid}"] = testo[:500]
+        while len(m) > 80:
+            m.pop(next(iter(m)))
+        self._mem_save()
+
     def _tg_send(self, chat, text, keyboard=None):
         try:
             extra = {"inline_keyboard": keyboard} if keyboard else {}
+            tag = f"{self.inst}-{time.time_ns()}"     # torna in telegram_sent con il numero del messaggio
+            self.tg_tag[tag] = text
+            while len(self.tg_tag) > 30:
+                self.tg_tag.pop(next(iter(self.tg_tag)))
+            extra["message_tag"] = tag
             self.call_service("telegram_bot/send_message", chat_id=int(chat), message=text,
                               **extra, **self._tg_target())
             return True
@@ -2297,6 +2396,8 @@ class Coinquilino(hass.Hass):
         for chat in sorted(targets):
             ok = self._tg_send(chat, text, [f"👍:/su {n}, 👎:/giu {n}"]) or ok
         if ok:
+            self.mem["tg_avvisi"] = (self.mem.get("tg_avvisi") or [])[-9:] + [
+                {"t": datetime.now().isoformat(timespec="minutes"), "testo": text[:300]}]
             self._L("ACT", "free", "event", "notify", f"telegram: {text}")
         return ok
 
@@ -2472,9 +2573,9 @@ class Coinquilino(hass.Hass):
             if self.voice_volume is not None:
                 self.call_service("media_player/volume_set", entity_id=player,
                                   volume_level=float(self.voice_volume))
-            riserva = str(self.voice_fallback or "")
-            if riserva and riserva != lingua and self.ha_url and self.cfg.get("ha_mcp_token"):
-                threading.Thread(target=self._voice_sicura, args=(player, text, lingua, riserva),
+            riserve = [v for v in self.voice_fallback if v != lingua]
+            if riserve and self.ha_url and self.cfg.get("ha_mcp_token"):
+                threading.Thread(target=self._voice_sicura, args=(player, text, [lingua] + riserve),
                                  daemon=True).start()
             else:
                 self._voice_parla(player, text, lingua)
@@ -2497,17 +2598,20 @@ class Coinquilino(hass.Hass):
         self.call_service("tts/speak", entity_id=motore, media_player_entity_id=player,
                           message=text, cache=True, **extra)
 
-    def _voice_sicura(self, player, text, nome, riserva):
+    def _voice_sicura(self, player, text, voci):
         """3.14: prima fa preparare la frase a Home Assistant (resta nella sua cache, quindi non si
-        paga due volte); se il motore non risponde o la quota e' finita, parla la voce di riserva.
+        paga due volte); se il motore non risponde o la quota e' finita, passa alla voce dopo.
         tts/speak da solo non dice se e' andata male."""
         try:
-            if time.time() >= self._voce_giu:
+            for nome, dopo in zip(voci, voci[1:], strict=False):
+                if time.time() < self._voce_giu.get(nome, 0):
+                    continue
                 errore = self._voice_prepara(text, nome)
-                if errore:
-                    self._voce_giu = time.time() + 600
-                    self.log(f"voce {nome}: {errore}; per 10 minuti uso {riserva}", level="WARNING")
-            self._voice_parla(player, text, riserva if time.time() < self._voce_giu else nome)
+                if not errore:
+                    return self._voice_parla(player, text, nome)
+                self._voce_giu[nome] = time.time() + 600
+                self.log(f"voce {nome}: {errore}; per 10 minuti passo a {dopo}", level="WARNING")
+            self._voice_parla(player, text, voci[-1])          # l'ultima parla senza prova
         except Exception as e:
             self.log(f"voce non disponibile: {e}", level="WARNING")
 
@@ -2608,7 +2712,7 @@ class Coinquilino(hass.Hass):
         if self.screens_on:
             kinds += ["schermo_meteo", "schermo_casa", "schermo_consumi", "schermo_batterie",
                       "schermo_termostato", "schermo_orologio", "schermo_icone", "schermo_musica",
-                      "schermo_porte", "schermo_attivita", "schermo_sistema"]
+                      "schermo_porte", "schermo_attivita", "schermo_sistema", "schermo_stanze"]
         for _ in range(len(kinds)):
             if not self.filler_order:
                 self.filler_order = random.sample(kinds, len(kinds))
@@ -3110,6 +3214,8 @@ class Coinquilino(hass.Hass):
         return v if v is not None and -30 < v < 60 else None
 
     def _room_name(self, e):
+        if self.rooms.get(e):
+            return self.rooms[e]                      # 3.15: il nome dato in rooms
         n = self.get_state(e, attribute="friendly_name") or e.split(".")[-1].replace("_", " ")
         n = re.sub(r"(?i)\b(temperatura|temperature|termostato|sensore|della|del|dello|di)\b", " ", n)
         return " ".join(n.split()).capitalize() or e
@@ -3242,6 +3348,22 @@ class Coinquilino(hass.Hass):
             return f"Batterie: la più scarica è {n}, al {v:.0f}%.", img
         elenco = ", ".join(f"{n} al {v:.0f}%" for n, v in basse[:3])
         return (f"Batteria bassa: {elenco}." if len(basse) == 1 else f"Batterie basse: {elenco}."), img
+
+    def _f_schermo_stanze(self):
+        """3.15: un anello per stanza (rooms; senza, le stanze di indoor_temperature)."""
+        voci = []
+        for e in (list(self.rooms) or self._room_ents()):
+            v = self._room_temp(e)
+            if v is not None:
+                voci.append((self._room_name(e), v))
+        if len(voci) < 2:
+            return None
+        fuori = self._weather_now()[1]
+        img = grafici.schermata_stanze(voci, fuori, self.font_path)
+        (nc, tc), (nf, tf) = max(voci, key=lambda x: x[1]), min(voci, key=lambda x: x[1])
+        if tc - tf < .5:
+            return f"Stanze: tutte intorno a {gradi(round(tc, 1))}.", img
+        return f"Stanze: la più calda è {nc} ({gradi(tc)}), la più fresca {nf} ({gradi(tf)}).", img
 
     def _thermostat_entity(self):
         if self.thermostat:
@@ -4511,11 +4633,70 @@ class Coinquilino(hass.Hass):
         self._L("QUEUE", "free", "event", "me.feedback",
                 f"{'👍' if voce == 'su' else '👎'} {TOPIC.get(ls['kind'], ls['kind'])}: {ls['text'][:60]}")
 
-    def _chat_command(self, text):
+    def _persona_di(self, nome):
+        """L'entita' person.* di chi scrive, dal nome con cui lo chiamiamo; None se non si trova."""
+        for e in self.get_state("person") or {}:
+            n = self._name(e)
+            if nome and nome.lower() in (n.lower(), str(self.nicknames.get(e, self.nicknames.get(n, n))).lower()):
+                return e
+        return None
+
+    def _promemoria_uso(self, j, sender):
+        """Lo strumento salva_promemoria in una risposta di Claude -> cosa dire, o None se non l'ha usato."""
+        use = next((b for b in j.get("content", []) if b.get("type") == "tool_use"
+                    and b.get("name") == PROMEMORIA_TOOL["name"]), None)
+        if not use:
+            return None
+        inp = use.get("input") or {}
+        cosa, quando = clean(str(inp.get("cosa") or ""))[:200], str(inp.get("quando") or "").strip()
+        if quando != "rientro":
+            try:
+                quando = datetime.fromisoformat(quando).replace(tzinfo=None)
+            except ValueError:
+                quando = None
+        if not cosa or not quando or (quando != "rientro" and quando <= datetime.now()):
+            return f"Quando te lo devo ricordare{': ' + cosa if cosa else ''}? Dimmi un'ora, oppure «quando rientro»."
+        return self._promemoria_salva(cosa, quando, sender)
+
+    def _promemoria_salva(self, cosa, quando, sender):
+        """Salva un promemoria a un'ora o (3.15.1) al rientro di chi lo chiede. Ritorna la conferma."""
+        if quando == "rientro":
+            e = self._persona_di(sender)
+            if not e:
+                return "Non so vedere quando torni a casa: dimmi un'ora e te lo segno."
+            r = {"quando": "rientro", "cosa": cosa, "chi": sender, "persona": e}
+            if self.get_state(e) == "not_home":
+                r["fuori"] = True
+            self.mem["promemoria"].append(r)
+            self._mem_save()
+            return f"Va bene! Quando rientri a casa ti ricordo: {cosa}."
+        if not self._todo_add(cosa, quando):          # 2.2: nella lista di HA, se c'e'
+            self.mem["promemoria"].append({"quando": quando.isoformat(timespec="minutes"),
+                                           "cosa": cosa, "chi": sender})
+            self._mem_save()
+        giorno = ("oggi" if quando.date() == date.today() else
+                  "domani" if quando.date() == date.today() + timedelta(days=1) else
+                  f"il {quando.day}/{quando.month}")
+        return f"Va bene! {giorno.capitalize()} alle {quando:%H:%M} ti ricordo: {cosa}."
+
+    def _rientrato(self, r):
+        """Un promemoria «al rientro» e' da dire? Serve averlo visto fuori almeno away_minutes
+        (o gia' fuori quando l'ha chiesto): la presenza a volte rimbalza."""
+        stato = self.get_state(r.get("persona"))
+        if stato == "home":
+            da = r.pop("fuori_da", None)
+            return bool(r.get("fuori") or (da and time.time() - da >= self.away_minutes * 60))
+        if stato not in (None, "unknown", "unavailable"):
+            r.setdefault("fuori_da", time.time())
+        return False
+
+    def _chat_command(self, text, sender=None):
         """ricordati / dimentica / ricordami: si fanno senza Claude. Ritorna la risposta o None."""
         cmd = mente.comando(text)
         if not cmd:
             return None
+        if self.api_key and (cmd[0] == "promemoria?" or cmd[0] == "promemoria" and PRONOME.match(cmd[2])):
+            return None             # 3.15.1: l'ora o il «lo» li capisce Claude, che ha lo strumento per salvare
         if cmd[0] == "ricorda":
             self.ricordi.add(cmd[1], "preferenza" if self.chat_from in cmd[1] else "fatto")
             self._mem_save()
@@ -4539,15 +4720,7 @@ class Coinquilino(hass.Hass):
             return (f"Evviva, di {', '.join(temi)} posso riparlare!" if temi
                     else "Di quello non avevo smesso di parlare!")
         if cmd[0] == "promemoria":
-            quando, cosa = cmd[1], cmd[2] or "quella cosa"
-            if not self._todo_add(cosa, quando):          # 2.2: nella lista di HA, se c'e'
-                self.mem["promemoria"].append({"quando": quando.isoformat(timespec="minutes"),
-                                               "cosa": cosa, "chi": self.chat_from})
-                self._mem_save()
-            giorno = ("oggi" if quando.date() == date.today() else
-                      "domani" if quando.date() == date.today() + timedelta(days=1) else
-                      f"il {quando.day}/{quando.month}")
-            return f"Va bene! {giorno.capitalize()} alle {quando:%H:%M} ti ricordo: {cosa}."
+            return self._promemoria_salva(cmd[2] or "quella cosa", cmd[1], sender or self.chat_from)
         return "Quando te lo ricordo? Scrivimi per esempio: ricordami di chiamare la nonna alle 18."
 
     def _reminders(self, kwargs):
@@ -4556,7 +4729,11 @@ class Coinquilino(hass.Hass):
         todo, keep = [], []
         for r in self.mem.get("promemoria") or []:
             try:
-                (todo if datetime.fromisoformat(r["quando"]) <= now else keep).append(r)
+                if r["quando"] == "rientro":
+                    scaduto = self._rientrato(r)
+                else:
+                    scaduto = datetime.fromisoformat(r["quando"]) <= now
+                (todo if scaduto else keep).append(r)
             except (KeyError, ValueError):
                 pass
         if not todo:

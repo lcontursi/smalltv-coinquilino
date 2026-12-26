@@ -53,7 +53,8 @@ The texts are in Italian.
     change in the last hour, lights on), a **clock** with the weather outside and the next
     appointment, the **house as icons** (lights, climate, temperature, humidity, doors), **power**
     (with `power_sensor` / `energy_sensor`), **Home Assistant** itself (CPU, memory, disk and load,
-    from the System Monitor integration) and today's **activity** (e.g. steps, `activity_entities`);
+    from the System Monitor integration), today's **activity** (e.g. steps, `activity_entities`) and
+    the **rooms** (one ring per thermometer, with the names you give in `rooms`);
   - only when they matter: **batteries** (one below `battery_screen_below`, 30% by default), the
     **thermostat** while it is on, **now playing** (cover, title, artist, progress) while a
     `media_player` plays, **doors and windows** when one is open;
@@ -64,7 +65,7 @@ The texts are in Italian.
   today against yesterday.
 - **Agenda** — to-do items with a time and appointments coming up are said on the cube and sent to
   the phone, with human dates (*"domani alle 18"*, *"sabato"*); *"ricordami di … alle 18"* in the chat
-  lands in your to-do list, *"fatto …"* ticks it off.
+  lands in your to-do list, *"… quando rientro"* is said when you are back, *"fatto …"* ticks it off.
 - **Planes overhead** (public ADS-B, no key) — where the plane passing above the house comes from
   and where it is going (*"un volo Aegean da Atene a Roma"*), then type and altitude; seen through
   the window and on a radar. A route is said only if the plane is roughly on the way between the
@@ -236,7 +237,8 @@ Each instance can have its own switches and voice: `talk_switch` ("can talk": of
 only chat answers and urgent alerts; the pages cube stays silent unless it is on, and then shows
 its sentences as pages, with a neutral persona of its own), `voice_switch`, and a speaker and voice
 picked from the dashboard (`voice_player_select`, `voice_select`, `voices`). `voices` can also map
-names to engines (`{tts, language, options}`), and `voice_fallback` speaks when the engine fails.
+names to engines (`{tts, language, options}`), and `voice_fallback` (one name or an ordered
+list) speaks when the engine fails.
 
 ### Pages mode (no character)
 
