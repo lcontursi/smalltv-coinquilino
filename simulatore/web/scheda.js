@@ -1,34 +1,38 @@
 /* La logica che girera' sulla scheda: quale scena mostrare, il dito, le pagine, la bocca. Senza rete va avanti da sola. */
-const PAGINE = ['riposo', 'settimana', 'casa', 'musica', 'foto'];
+const PAGINE = ['riposo', 'settimana', 'casa', 'musica', 'foto', 'disegno'];
 const RIT = 19, ATTESA = .75, LUNGA = .65, TORNA = 30;      // lettere al secondo, pausa iniziale, pressione lunga, ritorno a riposo
 const VECCHIO = 3 * 3600e3, SALVA = 600e3;                 // dopo 3 ore i dati non valgono piu'; nella memoria fissa si scrive al massimo ogni 10 minuti
 class Scheda {
   /* flash = la memoria fissa: leggi() e scrivi(testo). L'orologio e' quello della scheda (NTP). */
   constructor(url, token, flash = null, adesso = Date.now) {
     this.flash = flash; this.adesso = adesso; this.visto = 0; this.scritto = 0;
-    this.rete = new Rete(url, token, m => this.su(m)); this.pz = new Pezzi(); this.scena = new Scena(this.pz, this.rete);
+    this.rete = new Rete(url, token, m => this.su(m)); this.pz = new Pezzi(); this.scena = new Scena(this.pz, this.rete, adesso);
     const S = this.S = {
       t: 0, ts: 0, scena: 'riposo', pagina: 'riposo', eta: 'ragazzo', umore: 'allegro', festa: '', voce: false, meteo: { cielo: 'nuvole', gradi: '–', settimana: [] }, persone: [], stanze: [],
       musica: { suona: false, titolo: '', artista: '', durata: 1, copertina: 0 }, foto: 0, notte: null, domanda: null, righeD: [], pensa: false, frase: null, pagine: [], pag: 0, tp: 0, locale: false,
       tap: null, vede: 0, dito: { x: 0, y: 0, giu: false }, premuto: '', bocca: 0, parla: 0, chiusi: 0, blink: -9, nb: 2, retro: 1, luce: 0, luceFino: -1, ascoltaFino: -1, sfoglia: -9, usata: 0, giro: 0, brano: 0, aereo: null, staccata: true, vecchio: true, minuti: 720, testoOra: '12:00', oraBase: null,
+      ant: null, preso: null, caduta: -9, carezza: -1, solletico: -1, contento: -1, ciuccio: null, tira: 0, puntata: 0, volo: null, strappo: null, carica: null, timer: null, scade: -1, attese: {}, vol: null, dritta: null,
+      dis: { tratti: [], n: 0, col: 0 }, sped: false, quadro: null, lancio: -9, bottiglia: null, apriB: false, bolle: [], scoppi: [], soffia: -1, nbolla: 0, semina: 7, cucu: -9, scoperto: true, coperto: false, faccia: 'allegro',
     };
     S.lettere = () => Math.max(0, (S.t - S.tp - (S.pag ? .15 : ATTESA)) * RIT);
     S.guarda = (cx, cy) => { const v = S.vede ? S.dito : S.aereo && S.aereo.x !== undefined && S.scena === 'riposo' ? S.aereo : null; if (v) { const dx = v.x - cx, dy = v.y - cy, l = Math.hypot(dx, dy) || 1, m = Math.min(1, l / 70); return [dx / l * m, dy / l * m]; } const k = Math.floor(S.t / 2.6), r = n => { const s = Math.sin(n * 127.1) * 43758.5; return s - Math.floor(s); }; return r(k) < .45 ? [0, 0] : [(r(k + 7) - .5) * 1.5, (r(k + 13) - .5) * .8]; };
-    this.vista = 0; this.rispostaA = 0; this.saluto = -99; this.ricevuto = false;
+    this.coda = []; this.vistaB = 0; this.mem = null; this.vista = 0; this.rispostaA = 0; this.saluto = -99; this.ricevuto = false;
     this.mis = document.createElement('canvas').getContext('2d'); this.ricorda();
   }
   misura(px) { return t => { this.mis.font = `600 ${px}px Fredoka`; return this.mis.measureText(t).width; }; }
   /* accesa senza rete: si riparte dall'ultimo stato salvato, senza frasi, domande o musica di allora */
   ricorda() {
     let d; try { d = JSON.parse(this.flash && this.flash.leggi()); } catch { return; }
-    if (!d || d.v !== VERSIONE || !d.m || !d.m.meteo) return; const t = this.S.t;
-    this.su({ ...d.m, frase: null, domanda: null, pensa: false, ora: null, musica: { ...d.m.musica, suona: false } }); this.ricevuto = false; this.visto = d.visto; this.S.usata = t; this.firma = this.firmaDi(d.m); this.scritto = d.visto;
+    if (!d || d.v !== VERSIONE) return; this.mem = d; if (d.timer && d.timer.fine > this.adesso()) this.S.timer = d.timer; if (Array.isArray(d.quadro)) this.S.quadro = d.quadro;
+    if (!d.m || !d.m.meteo) return; const t = this.S.t;
+    this.su({ ...d.m, frase: null, domanda: null, bottiglia: null, pensa: false, ora: null, musica: { ...d.m.musica, suona: false } }); this.ricevuto = false; this.visto = d.visto; this.S.usata = t; this.firma = this.firmaDi(d.m); this.scritto = d.visto;
   }
   firmaDi(m) { return JSON.stringify([m.eta, m.voce, m.notte]); }
   salva(m) {      // subito se cambia un'impostazione, altrimenti di rado: la flash si consuma
     if (!this.flash) return; const f = this.firmaDi(m), ora = this.adesso(); if (f === this.firma && ora - this.scritto < SALVA) return;
-    this.firma = f; this.scritto = ora; this.flash.scrivi(JSON.stringify({ v: VERSIONE, visto: ora, m: { ...m, frase: null, domanda: null } }));
+    this.firma = f; this.scritto = ora; this.mem = { ...this.mem, v: VERSIONE, visto: ora, m: { ...m, frase: null, domanda: null, bottiglia: null } }; this.tieni();
   }
+  tieni() { if (this.flash) this.flash.scrivi(JSON.stringify({ ...this.mem, v: VERSIONE, timer: this.S.timer, quadro: this.S.quadro })); }
   /* ------------------------------------------------ dalla app */
   su(m) {
     const S = this.S;
@@ -45,6 +49,9 @@ class Scheda {
     if (!m.frase) { if (S.frase && !S.locale) S.frase = null; }
     else if (m.frase.id === this.vista) this.rete.manda({ t: 'vista', id: this.vista });     // letta mentre la rete era giu': lo si ridice
     else if (!S.frase || S.locale || m.frase.id !== S.frase.id) this.di(m.frase.id, m.frase.testo);
+    for (const x of S.stanze) if (S.attese[x[0]] && S.attese[x[0]].v === x[2]) delete S.attese[x[0]];
+    if (m.bottiglia && m.bottiglia.id === this.vistaB) this.dici({ t: 'vista', id: this.vistaB }); else S.bottiglia = m.bottiglia || null; if (!S.bottiglia) S.apriB = false;
+    if (this.rete.collegata && this.coda.length) { const q = this.coda; this.coda = []; q.forEach(x => this.dici(x)); }
     this.ricevuto = true; this.visto = this.adesso(); if (this.rete.collegata) this.salva(m);
   }
   di(id, testo, locale = false) { const S = this.S; S.frase = { id, testo }; S.locale = locale; S.pagine = impagina(testo, 272, 5, this.misura(32)); S.pag = 0; S.tp = S.t; S.ascoltaFino = -1; }
@@ -54,21 +61,11 @@ class Scheda {
   apri(p) { this.S.pagina = p; this.S.sfoglia = this.S.t; this.usa(); }
   /* ------------------------------------------------ il dito (uno solo) */
   suAlessio(p) { const a = this.scena.al.m; return a.x2 && Math.abs(p.x - a.x2.x) < 66 && p.y < a.y2.x + 40 && p.y > a.y2.x - 175; }
-  tasti() { const s = this.S.scena; return s === 'domanda' ? ['si', 'no'] : s === 'musica' ? ['pausa', 'avanti'] : []; }
-  giu(x, y) { const S = this.S; S.dito = { x, y, giu: true }; this.gesto = { x, y, t: S.t, fatto: false, su: this.suAlessio(S.dito) }; S.premuto = this.tasti().find(k => dentro(TASTI[k], S.dito)) || ''; }
-  muovi(x, y) { const d = this.S.dito; d.x = x; d.y = y; if (this.S.premuto && !dentro(TASTI[this.S.premuto], d)) this.S.premuto = ''; }
-  alza() {
-    const S = this.S, g = this.gesto, d = S.dito, k = S.premuto; d.giu = false; S.premuto = ''; this.gesto = null; if (!g || g.fatto) return; const dx = d.x - g.x, dy = d.y - g.y, s = S.scena; this.usa();
-    if (s === 'notte') { S.luceFino = S.t + 6; return; }
-    if (k) return this.tasto(k);
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) { if (PAGINE.includes(s)) { const n = PAGINE.length; this.apri(PAGINE[(PAGINE.indexOf(s) + (dx < 0 ? 1 : n - 1)) % n]); } else if (s === 'parla') this.avantiPagina(); return; }
-    if (Math.hypot(dx, dy) > 24) return;
-    if (s === 'parla') return this.avantiPagina(); if (s === 'ascolta') { S.ascoltaFino = -1; return; }
-    if (this.suAlessio(d)) { S.tap = { x: d.x, y: d.y, t: S.t }; this.rete.manda({ t: 'tocco', cosa: 'alessio', gesto: 'tocco' }); }
-  }
-  annulla() { this.S.dito.giu = false; this.S.premuto = ''; this.gesto = null; }
+  tasti() { const s = this.S.scena; return s === 'domanda' ? ['si', 'no'] : s === 'musica' ? ['pausa', 'avanti'] : s === 'carica' ? this.S.carica && this.S.carica.corre ? ['tieni', 'ferma'] : ['via', 'lascia'] : s === 'spedire' ? ['appendi', 'spedisci'] : s === 'disegno' ? ['col0', 'col1', 'col2', 'gomma', 'fatto'] : []; }
   tasto(k) {
-    const S = this.S; if (k === 'pausa' || k === 'avanti') { if (!this.rete.manda({ t: 'tocco', cosa: 'musica', gesto: k })) this.scusa(); return; }
+    const S = this.S; if (k === 'via') return this.via(); if (k === 'lascia' || k === 'tieni') { S.carica = null; return; } if (k === 'ferma') { S.timer = S.carica = null; this.tieni(); return; }
+    if (k.startsWith('col')) { S.dis.col = +k[3]; return; } if (k === 'gomma') { S.dis = { tratti: [], n: 0, col: S.dis.col }; return; } if (k === 'fatto') { if (S.dis.n > 1) S.sped = true; else this.dritta('Prima disegna!', 316, 130); return; }
+    if (k === 'appendi' || k === 'spedisci') return this.spedisci(k === 'appendi' ? 'terrazza' : 'amico'); if (k === 'pausa' || k === 'avanti') { if (!this.rete.manda({ t: 'tocco', cosa: 'musica', gesto: k })) this.scusa(); return; }
     if (!S.domanda) return; const id = S.domanda.id; if (!this.rete.manda({ t: 'risposta', id, si: k === 'si' })) return this.scusa();
     this.rispostaA = id; this.rispostaSi = k === 'si'; S.domanda = null;
   }
@@ -82,20 +79,24 @@ class Scheda {
     if (S.staccata) S.pensa = false;                           // senza rete la risposta non arriva: non si resta a pensare
     if (S.oraBase) S.minuti = Math.floor(S.oraBase.m + (S.t - S.oraBase.t) / 60) % 1440; else { const d = new Date(); S.minuti = d.getHours() * 60 + d.getMinutes(); }
     S.testoOra = Math.floor(S.minuti / 60) + ':' + String(S.minuti % 60).padStart(2, '0');
-    const g = this.gesto; if (g && !g.fatto && g.su && S.t - g.t > LUNGA && Math.hypot(S.dito.x - g.x, S.dito.y - g.y) < 24 && ['riposo', 'notte', ...PAGINE].includes(S.scena)) { g.fatto = true; this.ascolta(); }
+    const g = this.gesto; if (g && !g.fatto && g.su && !g.modo && S.t - g.t > LUNGA && Math.hypot(S.dito.x - g.x, S.dito.y - g.y) < 24 && ['riposo', 'notte', ...PAGINE].includes(S.scena)) { g.fatto = true; this.ascolta(); }
     const N = S.notte, buio = !!N && (N[0] > N[1] ? S.minuti >= N[0] || S.minuti < N[1] : S.minuti >= N[0] && S.minuti < N[1]), sveglio = !buio || S.t < (this.interpellato || -1) || S.locale;
     S.retro += ((buio && S.scena !== 'notte' ? .3 : 1) - S.retro) * Math.min(1, dt * 5);      // retroilluminazione: di notte, se gli parli, resta bassa
-    if (S.t - S.usata > TORNA && !S.dito.giu) S.pagina = 'riposo';
-    const s = S.t < S.ascoltaFino ? 'ascolta' : S.pensa ? 'pensa' : S.frase && sveglio ? 'parla' : S.domanda && !buio ? 'domanda' : buio ? 'notte' : S.pagina;
+    if (S.t - S.usata > (S.pagina === 'disegno' ? 90 : TORNA) && !S.dito.giu) S.pagina = 'riposo';
+    this.passoGesti(dt); const disegna = S.pagina === 'disegno' && (S.dito.giu || S.t - S.usata < 20) && !S.locale && !(S.t < (this.interpellato || -1));      // mentre disegni non ti interrompe
+    const s = S.t < S.scade ? 'suona' : S.t < S.ascoltaFino ? 'ascolta' : S.carica ? 'carica' : S.apriB && S.bottiglia ? 'bottiglia' : S.ant && S.pagina === 'riposo' && !buio ? 'ore' : S.pensa ? 'pensa' : disegna ? S.sped ? 'spedire' : 'disegno' : S.frase && sveglio ? 'parla' : S.domanda && !buio ? 'domanda' : buio ? 'notte' : S.pagina === 'disegno' && S.sped ? 'spedire' : S.pagina;
     if (s !== S.scena) { S.scena = s; S.ts = S.t; if (s === 'parla') { S.tp = S.t; S.pag = 0; } if (PAGINE.includes(s)) this.usa(); }
     S.luce += ((S.t < S.luceFino ? 1 : 0) - S.luce) * Math.min(1, dt * 6); if (S.luce < .01) S.luce = 0;
     S.vede = S.dito.giu && s !== 'notte' ? 1 : 0;
     if (S.t > S.nb) { S.blink = S.t; S.nb = S.t + 2.2 + Math.abs(Math.sin(S.t * 91)) * 3.5; } const b = (S.t - S.blink) / .16; S.chiusi = b < 1 ? Math.sin(b * Math.PI) : 0;
     S.parla = 0; if (s === 'parla' && S.pagine.length) { const tot = S.pagine[S.pag].join(' ').length, n = S.lettere(); S.parla = n > 0 && n < tot ? 1 : 0; if (n > tot + RIT * (S.pag < S.pagine.length - 1 ? 2.2 : 4)) this.avantiPagina(); }
-    const v = S.parla ? .25 + .75 * Math.abs(Math.sin(S.t * 11) * Math.sin(S.t * 6.3 + 1)) : 0; S.bocca += (v - S.bocca) * Math.min(1, dt * 22);
+    const v = S.parla ? .25 + .75 * Math.abs(Math.sin(S.t * 11) * Math.sin(S.t * 6.3 + 1)) : S.faccia === 'triste' && S.ciuccio ? .4 + .4 * Math.abs(Math.sin(S.t * 5)) : 0; S.bocca += (v - S.bocca) * Math.min(1, dt * 22);
     S.suona = S.musica.suona; if (S.suona) { S.giro = (S.giro + dt * 3.4) % TAU; S.brano = (S.brano + dt) % S.musica.durata; }
+    const q = S.ant ? Math.round(S.ant.ore) : 0, dopo = s === 'ore' ? this.fra(q) : null; S.fraOre = q;      // cosa si vede: adesso, o le ore dopo
+    S.minutiV = dopo ? (Math.floor(S.minuti / 60) + q) % 24 * 60 : S.minuti; S.cieloV = dopo ? dopo.cielo : S.vecchio ? 'nuvole' : S.meteo.cielo; S.gradiV = dopo ? dopo.gradi + '°' : S.vecchio ? '?' : S.meteo.gradi + '°'; if (dopo) S.testoOra = S.minutiV / 60 + ':00';
     this.scena.passo(S, dt);
   }
   disegna(c) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.textBaseline = 'alphabetic'; this.scena.disegna(c, this.S); }
   get memoria() { return { schermo: W * H * 2 * 2, disegni: this.pz.byte, immagini: this.rete.r.byte }; }
 }
+Object.assign(Scheda.prototype, Gesti);

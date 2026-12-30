@@ -8,11 +8,19 @@
   <div class="riga" id="misure"><button data-z="1">1:1</button><button data-z="1.6">Grande</button><button data-z="2">2:1</button><button data-z="vera">Grandezza reale</button><button id="png">Salva PNG</button></div>
   <div id="taratura" hidden><label>Taratura: allarga la barra finché è lunga come una carta di credito (85,6 mm)<input type="range" id="mm" min="2.5" max="9" step="0.01"></label><div id="barra"></div></div>
   <form id="voce" class="riga"><input id="detto" maxlength="300" placeholder="Al posto del microfono: tieni premuto Alessio, poi scrivi" aria-label="Testo al posto del microfono"><button>Parlagli</button></form>
-  <p class="nota"><b>Col dito:</b> tocca Alessio, tienilo premuto per parlargli, scorri di lato per cambiare pagina, tocca il foglio per andare avanti. Di notte un tocco schiarisce.</p>
+  <div class="nota"><b>Col dito</b><ul>
+<li><b>Sole o nuvola:</b> trascinalo a destra, vedi le ore dopo.</li>
+<li><b>Alessio:</b> toccalo, strofinalo piano o in fretta, prendilo in mano. Tienilo premuto per parlargli.</li>
+<li><b>Bambino:</b> togligli il ciuccio e ridaglielo. Due tocchi: cucù.</li>
+<li><b>Ora:</b> tirala giù e carichi il timer.</li>
+<li><b>Foglio:</b> in su è letto, in giù lo strappi, la puntina vuol dire «ricordatelo».</li>
+<li><b>Cielo vuoto:</b> toccalo e Alessio fa le bolle. Scoppiale.</li>
+<li><b>Casa:</b> tocca una finestra. <b>Musica:</b> gira il disco, trascina la copertina per il volume.</li>
+<li><b>Di lato, nel vuoto:</b> cambi pagina. L'ultima è il foglio da disegno.</li></ul></div>
 </section>
 <section id="comandi"></section>
 </main>
 <section id="numeri"></section>
-<p class="nota"><b>Cosa non simula:</b> la velocità vera dello schermo e del processore, i colori e la luminosità del pannello, l'audio (la voce è solo un segno sul foglio), la qualità del Wi-Fi, la precisione del tocco. La scheda non è ancora arrivata: niente è provato sull'hardware. Casa, musica, foto e risposte sono finte.</p>
-<script src="base.js"></script><script src="rete.js"></script><script src="alessio.js"></script><script src="scena.js"></script><script src="scheda.js"></script><script src="pagina.js"></script>
+<p class="nota"><b>Cosa non simula:</b> la velocità vera dello schermo e del processore, i colori e la luminosità del pannello, l'audio (la voce è solo un segno sul foglio), la qualità del Wi-Fi, la precisione del tocco. La scheda non è ancora arrivata: niente è provato sull'hardware. Casa, luci, musica, foto, previsioni, risposte e bottiglia sono finte.</p>
+<script src="base.js"></script><script src="rete.js"></script><script src="alessio.js"></script><script src="scena.js"></script><script src="giochi.js"></script><script src="gesti.js"></script><script src="scheda.js"></script><script src="pagina.js"></script>
 </body></html>

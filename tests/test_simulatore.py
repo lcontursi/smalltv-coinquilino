@@ -18,7 +18,7 @@ sys.path.insert(0, SIM)
 
 import servi  # noqa: E402
 from cervello import FRASI, Cervello  # noqa: E402
-from protocollo import BLOCCO, TESTA, VERSIONE, Pezzo, Sbagliato, leggi, rgb565  # noqa: E402
+from protocollo import BLOCCO, TESTA, VERSIONE, Pezzo, Sbagliato, leggi, rgb565, tratti_buoni  # noqa: E402
 
 
 # ------------------------------------------------------------------ protocollo
@@ -262,3 +262,75 @@ def test_niente_casa_vera_nel_simulatore():
                 for no in ("import requests", "urllib.request", "api.anthropic", "api.telegram", "https://",
                            "192.168."):
                     assert no not in testo, (n, no)
+
+# ------------------------------------------------------------------ gesti
+@pytest.mark.parametrize("m", [
+    {"t": "foglio", "id": 1, "gesto": "mangia"}, {"t": "foglio", "id": 1},
+    {"t": "luce", "stanza": "Cucina", "accesa": "on"},
+    {"t": "volume", "valore": 101}, {"t": "volume", "valore": -1}, {"t": "musica_va", "secondi": -5},
+    {"t": "disegno", "dove": "fuori", "tratti": [[0, 1, 1]]}, {"t": "disegno", "dove": "amico", "tratti": []},
+    {"t": "disegno", "dove": "amico", "tratti": [[3, 1, 1]]}, {"t": "disegno", "dove": "amico", "tratti": [[0, 1]]},
+    {"t": "disegno", "dove": "amico", "tratti": [[0, 313, 1]]},
+    {"t": "disegno", "dove": "amico", "tratti": [[0, 1.5, 1]]},
+    {"t": "disegno", "dove": "amico", "tratti": [[0, True, 1]]}, {"t": "disegno", "dove": "amico", "tratti": ["ciao"]},
+    {"t": "disegno", "dove": "amico", "tratti": [[0, 1, 1]] * 201},
+    {"t": "disegno", "dove": "amico", "tratti": [[0] + [1, 1] * 1501]}])
+def test_gesti_sbagliati(m):
+    with pytest.raises(Sbagliato):
+        leggi(json.dumps(m))
+
+
+def test_il_disegno_piu_grande_ci_sta():
+    riga = json.dumps({"t": "disegno", "dove": "amico", "tratti": [[2] + [312, 222] * 1500]}, separators=(",", ":"))
+    assert leggi(riga)["dove"] == "amico" and len(riga) < servi.MAX_RICEVUTO
+
+
+def test_puntina_una_volta_sola():
+    c, _ = cervello()
+    c.di("Domani piove", "meteo")
+    for _ in range(3):                                               # ripetuta dopo una caduta
+        c.evento({"t": "foglio", "id": c.frase["id"], "gesto": "ricorda"})
+    c.evento({"t": "foglio", "id": c.frase["id"] + 99, "gesto": "ricorda"})
+    assert c.ricordi == ["Domani piove"]
+
+
+@pytest.mark.parametrize("si", [True, False])
+def test_strappo_chiede_prima(si):
+    c, _ = cervello()
+    c.di("Domani piove", "meteo")
+    c.evento({"t": "foglio", "id": c.frase["id"], "gesto": "basta"})
+    assert c.meno == {} and c.attesa["tema"] == "meteo"
+    c.evento({"t": "risposta", "id": c.attesa["id"], "si": si})
+    assert c.meno == ({"meteo": 1} if si else {}) and c.attesa is None
+
+
+def test_strappo_senza_argomento_non_chiede():
+    c, _ = cervello()
+    c.di("Va bene!")
+    c.evento({"t": "foglio", "id": c.frase["id"], "gesto": "basta"})
+    assert c.attesa is None
+
+
+def test_luce_solo_nelle_stanze_che_ci_sono():
+    c, _ = cervello()
+    prima = c.stato()["stanze"]
+    c._luce("Cantina", True)
+    assert c.stato()["stanze"] == prima
+    c._luce("Studio", True)
+    assert dict((n, x) for n, _, x in c.stato()["stanze"])["Studio"] is True
+
+
+def test_volume_disegno_e_bottiglia():
+    c, _ = cervello()
+    c.evento({"t": "volume", "valore": 70})
+    assert c.stato()["musica"]["volume"] == 70
+    c.evento({"t": "disegno", "dove": "amico", "tratti": [[0, 1, 1]]})
+    assert c.frase["testo"] == FRASI["ragazzo"]["spedito"]
+    assert c.comando("bottiglia", None) and tratti_buoni(c.bottiglia["tratti"])
+    c.evento({"t": "vista", "id": c.bottiglia["id"]})
+    assert c.stato()["bottiglia"] is None
+
+
+def test_ore_per_due_giorni():
+    ore = cervello()[0].stato()["meteo"]["ore"]
+    assert len(ore["gradi"]) == len(ore["cielo"]) == 48 and set(ore["cielo"]) <= set("snptg")

@@ -9,21 +9,24 @@ const fase = min => min < 390 ? 'sera' : min < 480 ? 'alba' : min < 1080 ? 'gior
 const VELO = { nuvole: ['#9AA9B4', .22], pioggia: ['#8A9AA8', .12], temporale: ['#4E5B72', .5], neve: ['#E3EAF0', .4] };
 const FOGLIO = { x: 316, y: 126, w: 312, h: 222 };        // il foglio: centro e misure
 const TASTI = { si: [162, 178, 148, 68], no: [322, 178, 148, 68], pausa: [396, 24, 66, 66], avanti: [396, 98, 66, 66] };
+for (const [k, q] of [['via', 'si'], ['tieni', 'si'], ['appendi', 'si'], ['lascia', 'no'], ['ferma', 'no'], ['spedisci', 'no']]) TASTI[k] = TASTI[q];
+['col0', 'col1', 'col2', 'gomma', 'fatto'].forEach((k, i) => { TASTI[k] = [164 + i * 62, 256, 58, 58]; });
 const dentro = ([x, y, w, h], p) => p.x >= x - 4 && p.x <= x + w + 4 && p.y >= y - 4 && p.y <= y + h + 4;
 const INK = '#26315A', ROSSO = '#D8432F';
 
 class Scena {
-  constructor(pezzi, rete) { this.pz = pezzi; this.rete = rete; this.m = {}; this.al = new Alessio(pezzi); this.largh = {}; }
+  constructor(pezzi, rete, adesso = Date.now) { this.adesso = adesso; this.sinistra = 100; this.pz = pezzi; this.rete = rete; this.m = {}; this.al = new Alessio(pezzi); this.largh = {}; }
   mo(n, a, k, d) { const m = this.m[n] || (this.m[n] = new Molla(a, k, d)); m.a = a; return m; }
   passo(S, dt) {
     const s = S.scena, su = q => s === q ? 0 : -270;
     this.mo('notte', s === 'notte' ? 1 : 0, 30, 11); this.mo('panni', su('settimana'), 55, 10);
     this.mo('foglio', ['parla', 'ascolta', 'pensa'].includes(s) ? 0 : -270, 60, 11);
     for (const q of ['casa', 'musica', 'foto', 'domanda']) this.mo(q, su(q), 60, 11);
-    this.mo('nuvola', s === 'riposo' ? 0 : -190, 60, 12);
-    const O = { riposo: [126, 0, 265], notte: [126, W / 2, 265], settimana: [104, 312, 262] }[s] || [60, 316, 312];
+    this.mo('nuvola', s === 'riposo' || s === 'ore' ? 0 : -190, 60, 12); this.passoGiochi(S);
+    const O = { riposo: [126, 0, 265], notte: [126, W / 2, 265], settimana: [104, 312, 262], ore: [104, 312, 262], disegno: [48, 78, 50] }[s] || [60, 316, 312];
     this.fsT = O[0]; const larga = this.misura(S.testoOra, O[0]) + (s === 'riposo' ? 40 : 0);
     this.mo('fs', O[0], 70, 15); this.mo('cx', s === 'riposo' ? W - 12 - larga / 2 : O[1], 70, 15); this.mo('cy', O[2], 70, 15); this.mo('gap', s === 'riposo' ? 20 : 0, 70, 15);
+    if (s === 'riposo') this.sinistra = this.m.cx.a - larga / 2;
     // dove stanno i due punti: li' in mezzo si siede Alessio
     const i = S.testoOra.indexOf(':'), pr = this.misura(S.testoOra.slice(0, i), O[0]), dp = this.misura(':', O[0]);
     if (s === 'riposo' || s === 'notte') this.al.colX = this.m.cx.a - larga / 2 + pr + (s === 'riposo' ? 20 : 0) + dp / 2;
@@ -34,7 +37,7 @@ class Scena {
   carta(c, p, col, o = 3) { c.save(); c.translate(o, o + 1); c.fillStyle = 'rgba(20,18,45,.28)'; c.fill(p); c.restore(); c.fillStyle = col; c.fill(p); }
 
   sfondo(c, S) {
-    const n = this.n, f = fase(S.minuti), cl = S.vecchio ? 'nuvole' : S.meteo.cielo, k = `sfondo ${f} ${cl} ${n}`;
+    const n = this.n, f = fase(S.minutiV), cl = S.cieloV, k = `sfondo ${f} ${cl} ${n}`;
     c.save(); c.translate(W / 2, H / 2);
     this.pz.usa(c, k, W, H, c => {
       c.translate(-W / 2, -H / 2); const v = VELO[cl], buioF = f === 'sera';
@@ -52,14 +55,14 @@ class Scena {
     }, 1, false); c.restore();
     c.fillStyle = mix(PAL[f][3], PAL.notte[3], n); for (let i = 0; i < 6; i++) c.fillRect(128 + Math.round((i * 97 + S.t * 3) % 232), 188 + i % 3 * 11, 34, 2);
     if (this.n > .5 || S.scena === 'notte') return;
-    c.lineCap = 'round';
-    if (cl === 'pioggia' || cl === 'temporale') { c.strokeStyle = '#D7EEF0'; c.lineWidth = 2.4; c.beginPath(); for (let i = 0; i < 11; i++) { const u = (S.t * .75 + i * .37) % 1, x = 24 + i * 13 % 116 + (i % 3) * 8 - u * 10, y = 84 + u * 92; c.moveTo(x, y); c.lineTo(x - 2.5, y + 9); } c.stroke(); }
-    if (cl === 'neve') { c.fillStyle = '#FFFFFF'; c.beginPath(); for (let i = 0; i < 12; i++) { const u = (S.t * .16 + i * .37) % 1, x = 20 + i * 13 % 122 + Math.sin(S.t + i) * 5, y = 82 + u * 96; c.moveTo(x + 3, y); c.arc(x, y, 2.6, 0, TAU); } c.fill(); }
+    const ox = Math.round(this.m.sole.x); c.lineCap = 'round';
+    if (cl === 'pioggia' || cl === 'temporale') { c.strokeStyle = '#D7EEF0'; c.lineWidth = 2.4; c.beginPath(); for (let i = 0; i < 11; i++) { const u = (S.t * .75 + i * .37) % 1, x = ox + 24 + i * 13 % 116 + (i % 3) * 8 - u * 10, y = 84 + u * 92; c.moveTo(x, y); c.lineTo(x - 2.5, y + 9); } c.stroke(); }
+    if (cl === 'neve') { c.fillStyle = '#FFFFFF'; c.beginPath(); for (let i = 0; i < 12; i++) { const u = (S.t * .16 + i * .37) % 1, x = ox + 20 + i * 13 % 122 + Math.sin(S.t + i) * 5, y = 82 + u * 96; c.moveTo(x + 3, y); c.arc(x, y, 2.6, 0, TAU); } c.fill(); }
   }
   /* il tempo, appeso al filo: sole o nuvola, con i gradi scritti sopra */
   appeso(c, S) {
-    const y = this.m.nuvola.x; if (y < -180) return; const a = Math.round(Math.sin(S.t * .8) * 2) * .014, cl = S.vecchio ? 'nuvole' : S.meteo.cielo, g = S.vecchio ? '?' : S.meteo.gradi + '°';
-    c.save(); c.translate(84, Math.round(y) + 50);
+    const y = this.m.nuvola.x; if (y < -180) return; const a = Math.round(Math.sin(S.t * .8) * 2) * .014, cl = S.cieloV, g = S.gradiV;
+    c.save(); c.translate(84 + Math.round(this.m.sole.x), Math.round(y) + 50);
     this.pz.usa(c, `appeso ${cl} ${g} ${a}`, 164, 172, c => {
       c.translate(0, -50); c.rotate(a); c.strokeStyle = '#F7F1E3'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(-30, -60); c.lineTo(-30, 40); c.moveTo(34, -60); c.lineTo(34, 40); c.stroke(); c.textAlign = 'center'; const p = new Path2D();
       if (cl === 'sole') { for (let i = 0; i < 24; i++) { const r = i % 2 ? 47 : 60, q = i * TAU / 24; p[i ? 'lineTo' : 'moveTo'](3 + Math.cos(q) * r, 62 + Math.sin(q) * r); } p.closePath(); this.carta(c, p, '#F5A63A', 4); c.fillStyle = '#FFD25E'; c.beginPath(); c.arc(3, 62, 42, 0, TAU); c.fill(); c.fillStyle = '#4A2A14'; c.font = '600 38px Fredoka'; c.fillText(g, 7, 75); return; }
@@ -71,7 +74,7 @@ class Scena {
   }
   /* la festa: un oggetto sul muretto, a sinistra */
   festa(c, S) {
-    if (!S.festa || S.scena !== 'riposo') return; c.save(); c.translate(58, 226);
+    if (!S.festa || S.scena !== 'riposo' || S.quadro) return; c.save(); c.translate(58, 226);
     this.pz.usa(c, 'festa ' + S.festa, 90, 92, c => {
       const P = (...q) => { const p = new Path2D(); q.forEach(([x, y], i) => p[i ? 'lineTo' : 'moveTo'](x, y)); p.closePath(); return p; };
       if (S.festa === 'natale') { this.carta(c, P([-5, 24], [5, 24], [5, 38], [-5, 38]), '#7A4A2B', 2); for (const [y, w] of [[26, 34], [6, 27], [-12, 20]]) this.carta(c, P([-w, y], [w, y], [0, y - 28]), '#2E8060', 2); c.fillStyle = '#FFD25E'; for (const [x, y] of [[-16, 20], [6, 22], [18, 18], [-8, 2], [9, 0], [0, -16]]) { c.beginPath(); c.arc(x, y, 3.2, 0, TAU); c.fill(); } c.beginPath(); c.arc(0, -40, 5, 0, TAU); c.fill(); }
@@ -93,7 +96,7 @@ class Scena {
     c.save(); c.translate(FOGLIO.x, Math.round(y) + 14 + h / 2); this.pz.usa(c, 'foglio ' + h, FOGLIO.w + 16, h + 60, c => { const w = FOGLIO.w / 2, k = h / 2; c.strokeStyle = '#F7F1E3'; c.lineWidth = 2; c.beginPath(); for (const x of [-130, 134]) { c.moveTo(x, -k - 30); c.lineTo(x, -k + 10); } c.stroke(); const p = new Path2D(); p.moveTo(-w, -k + 4); p.lineTo(w, -k); p.lineTo(w - 4, k - 4); p.lineTo(-w + 5, k); p.closePath(); this.carta(c, p, '#FFF6E0', 5); c.fillStyle = ROSSO; for (const x of [-130, 134]) { c.beginPath(); c.arc(x, -k + 13, 4.5, 0, TAU); c.fill(); } }); c.restore();
   }
   foglio(c, S) {
-    const y = this.m.foglio.x; if (y < -260) return; this.carta_appesa(c, y); c.save(); c.translate(0, Math.round(y)); c.textBaseline = 'alphabetic'; c.fillStyle = INK; const s = S.scena;
+    const y = this.m.foglio.x + (S.scena === 'parla' ? S.tira : 0); if (y < -260) return; this.carta_appesa(c, y); if (S.scena === 'parla' && S.tira > 40) { const k = (S.tira - 40) / 70; c.strokeStyle = '#8A7748'; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath(); c.moveTo(316, y + 16); for (let i = 1; i <= Math.ceil(k * 8); i++) c.lineTo(316 + (i % 2 ? 8 : -6), y + 16 + i * 27); c.stroke(); } c.save(); c.translate(0, Math.round(y)); c.textBaseline = 'alphabetic'; c.fillStyle = INK; const s = S.scena;
     if (s === 'ascolta' || s === 'pensa') {
       c.textAlign = 'center'; c.font = '600 42px Fredoka'; c.fillText(s === 'ascolta' ? 'Ti ascolto' : 'Ci penso', 316, 92);
       for (let i = 0; i < (s === 'ascolta' ? 7 : 3); i++) { c.beginPath(); if (s === 'ascolta') { const h = 14 + Math.round(Math.abs(Math.sin(S.t * 5 + i * 1.7) * Math.sin(S.t * 2.3 + i)) * 52); c.fillStyle = ROSSO; c.roundRect(238 + i * 23, 158 - h / 2, 14, h, 7); } else { const u = Math.max(0, Math.sin(S.t * 5 - i * .8)); c.fillStyle = mix('#E3D3AE', ROSSO, u); c.arc(276 + i * 40, 156 - u * 12, 11, 0, TAU); } c.fill(); }
@@ -120,13 +123,13 @@ class Scena {
   /* la casa: sei finestre, accese dove c'e' la luce */
   casa(c, S) {
     const y = this.m.casa.x; if (y < -260) return; c.save(); c.translate(FOGLIO.x, Math.round(y) + 126);
-    this.pz.usa(c, 'casa ' + JSON.stringify([S.stanze, S.persone, S.vecchio]), 328, 252, c => {
+    this.pz.usa(c, 'casa ' + JSON.stringify([S.stanze, S.persone, S.vecchio, Object.keys(S.attese)]), 328, 252, c => {
       c.translate(-FOGLIO.x, -126); const p = new Path2D(); p.rect(160, 14, 312, 234); this.carta(c, p, '#E88F72', 4); c.fillStyle = '#C76B50'; c.fillRect(156, 8, 320, 10);
-      S.stanze.slice(0, 6).forEach(([nome, g, luce], i) => { if (S.vecchio) luce = false; const x = 170 + i % 2 * 150, yy = 26 + (i / 2 | 0) * 62; c.fillStyle = luce ? '#FFD977' : '#3B5277'; c.beginPath(); c.roundRect(x, yy, 142, 56, [16, 16, 4, 4]); c.fill(); c.fillStyle = luce ? '#3A2A18' : '#FFFFFF'; c.textAlign = 'left'; let q = 20; do c.font = `600 ${q--}px Fredoka`; while (c.measureText(nome).width > 74 && q > 11); c.fillText(nome, x + 9, yy + 36); c.textAlign = 'right'; c.font = '700 27px Fredoka'; c.fillText(S.vecchio ? '?' : Math.round(g) + '°', x + 137, yy + 38); });
+      S.stanze.slice(0, 6).forEach(([nome, g, luce], i) => { if (S.vecchio) luce = false; const x = 170 + i % 2 * 150, yy = 26 + (i / 2 | 0) * 62; const att = S.attese[nome]; c.fillStyle = att ? '#9A9277' : luce ? '#FFD977' : '#3B5277'; c.beginPath(); c.roundRect(x, yy, 142, 56, [16, 16, 4, 4]); c.fill(); c.fillStyle = luce ? '#3A2A18' : '#FFFFFF'; c.textAlign = 'left'; let q = 20; do c.font = `600 ${q--}px Fredoka`; while (c.measureText(nome).width > 74 && q > 11); c.fillText(nome, x + 9, yy + 36); c.textAlign = 'right'; c.font = '700 27px Fredoka'; c.fillText(S.vecchio ? '?' : Math.round(g) + '°', x + 137, yy + 38); });
       c.textAlign = 'center'; c.fillStyle = '#FFF6E0'; let q = 24; const t = S.vecchio ? 'Non so chi c\'è' : S.persone.length ? 'In casa: ' + S.persone.join(', ') : 'Fuori tutti'; do c.font = `600 ${q--}px Fredoka`; while (c.measureText(t).width > 296 && q > 13); c.fillText(t, 316, 236);
     }); c.restore();
   }
-  tasto(c, [x, y, w, h], testo, col, giu) { c.save(); c.translate(x + w / 2, y + h / 2 + (giu ? 3 : 0)); this.pz.usa(c, `tasto ${testo} ${giu}`, w + 12, h + 12, c => { const p = new Path2D(); p.roundRect(-w / 2, -h / 2, w, h, 16); this.carta(c, p, giu ? mix(col, '#26315A', .25) : col, giu ? 1 : 4); c.fillStyle = '#FFFFFF'; if (testo === 'pausa') { c.fillRect(-12, -14, 8, 28); c.fillRect(4, -14, 8, 28); } else if (testo === 'suona' || testo === 'avanti') { const o = testo === 'avanti' ? -5 : 2; c.beginPath(); c.moveTo(o - 10, -15); c.lineTo(o + 14, 0); c.lineTo(o - 10, 15); c.fill(); if (testo === 'avanti') c.fillRect(10, -14, 6, 28); } else { c.font = '700 38px Fredoka'; c.textAlign = 'center'; c.fillText(testo, 0, 13); } }); c.restore(); }
+  tasto(c, [x, y, w, h], testo, col, giu) { c.save(); c.translate(x + w / 2, y + h / 2 + (giu ? 3 : 0)); this.pz.usa(c, `tasto ${testo} ${giu}`, w + 12, h + 12, c => { const p = new Path2D(); p.roundRect(-w / 2, -h / 2, w, h, 16); this.carta(c, p, giu ? mix(col, '#26315A', .25) : col, giu ? 1 : 4); c.fillStyle = '#FFFFFF'; if (testo === 'fatto') { c.strokeStyle = '#FFFFFF'; c.lineWidth = 7; c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(-14, 1); c.lineTo(-4, 11); c.lineTo(15, -11); c.stroke(); } else if (testo === 'gomma') { c.strokeStyle = '#FFFFFF'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(-11, -11); c.lineTo(11, 11); c.moveTo(11, -11); c.lineTo(-11, 11); c.stroke(); } else if (testo === 'pausa') { c.fillRect(-12, -14, 8, 28); c.fillRect(4, -14, 8, 28); } else if (testo === 'suona' || testo === 'avanti') { const o = testo === 'avanti' ? -5 : 2; c.beginPath(); c.moveTo(o - 10, -15); c.lineTo(o + 14, 0); c.lineTo(o - 10, 15); c.fill(); if (testo === 'avanti') c.fillRect(10, -14, 6, 28); } else { c.font = `700 ${testo.length > 6 ? 30 : testo.length > 4 ? 33 : 38}px Fredoka`; c.textAlign = 'center'; c.fillText(testo, 0, 13); } }); c.restore(); }
   domanda(c, S) {
     const y = Math.round(this.m.domanda.x); if (y < -260 || !S.domanda) return; this.carta_appesa(c, y, 152); c.save(); c.translate(0, y); c.fillStyle = INK; c.font = '600 28px Fredoka'; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
     S.righeD.forEach((r, i) => c.fillText(r, 178, 64 + i * 33)); this.tasto(c, TASTI.si, 'Sì', '#2E8B6A', S.premuto === 'si'); this.tasto(c, TASTI.no, 'No', ROSSO, S.premuto === 'no'); c.restore();
@@ -152,10 +155,10 @@ class Scena {
     this.pz.usa(c, 'aereo ' + t, 360, 56, c => { c.translate(110, 0); const P = (col, ...q) => { const p = new Path2D(); q.forEach(([a, b], i) => p[i ? 'lineTo' : 'moveTo'](a, b)); p.closePath(); this.carta(c, p, col, 2); }; c.font = '600 25px Fredoka'; const w = c.measureText(t).width + 26; c.strokeStyle = '#FFFFFF'; c.lineWidth = 2; c.beginPath(); c.moveTo(-26, 3); c.lineTo(-52, 3); c.stroke(); P('#FFF6E0', [-50, -15], [-50, 20], [-50 - w, 20], [-40 - w, 3], [-50 - w, -15]); c.fillStyle = ROSSO; c.textAlign = 'right'; c.fillText(t, -60, 11); P('#FFFFFF', [36, 4], [-30, -20], [-18, 3]); P('#D5DEE8', [36, 4], [-18, 3], [-22, 20]); }); c.restore();
   }
   disegna(c, S) {
-    this.sfondo(c, S); this.appeso(c, S); this.festa(c, S); this.aereo(c, S); this.panni(c, S); this.cifre(c, S);
-    this.casa(c, S); this.foto(c, S); this.musica(c, S); this.domanda(c, S); this.foglio(c, S); this.al.disegna(c, S);
+    this.sfondo(c, S); this.appeso(c, S); this.festa(c, S); this.sotto(c, S); this.aereo(c, S); this.panni(c, S); this.cifre(c, S);
+    this.casa(c, S); this.foto(c, S); this.musica(c, S); this.domanda(c, S); this.foglio(c, S); this.extra(c, S); this.disegno(c, S); this.al.disegna(c, S); this.sopra(c, S);
     if (S.scena === 'notte' && this.n > .3) { const x = this.al.m.x2.x - 40, y = this.al.m.y2.x - 92; c.fillStyle = '#8E84B0'; c.textAlign = 'center'; for (let i = 0; i < 3; i++) { const u = (S.t * .22 + i / 3) % 1; c.globalAlpha = Math.sin(u * Math.PI) * .8; c.font = `600 ${14 + Math.round(u * 4) * 4}px Fredoka`; c.fillText('z', Math.round(x - u * 34), Math.round(y - u * 62)); } c.globalAlpha = 1; }
     if (S.t - S.sfoglia < 2.5 && PAGINE.includes(S.scena)) PAGINE.forEach((p, i) => { c.fillStyle = p === S.scena ? '#FFF4DA' : '#8A3324'; c.beginPath(); c.arc(24 + i * 16, 304, 5, 0, TAU); c.fill(); });
-    if (S.staccata) { c.save(); c.translate(456, 298); const a = 1 - .55 * this.n; c.globalAlpha = a; c.strokeStyle = '#FFF4DA'; c.lineWidth = 2.6; c.lineCap = 'round'; for (const r of [6, 12]) { c.beginPath(); c.arc(0, 6, r, -2.3, -.84); c.stroke(); } c.fillStyle = '#FFF4DA'; c.beginPath(); c.arc(0, 6, 2.2, 0, TAU); c.fill(); c.beginPath(); c.moveTo(-10, -8); c.lineTo(10, 10); c.stroke(); c.restore(); }
+    if (S.staccata) { c.save(); c.translate(150, 298); const a = 1 - .55 * this.n; c.globalAlpha = a; c.strokeStyle = '#FFF4DA'; c.lineWidth = 2.6; c.lineCap = 'round'; for (const r of [6, 12]) { c.beginPath(); c.arc(0, 6, r, -2.3, -.84); c.stroke(); } c.fillStyle = '#FFF4DA'; c.beginPath(); c.arc(0, 6, 2.2, 0, TAU); c.fill(); c.beginPath(); c.moveTo(-10, -8); c.lineTo(10, 10); c.stroke(); c.restore(); }
   }
 }

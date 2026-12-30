@@ -17,10 +17,17 @@ DALLA_SCHEDA = {
     "tocco": {"cosa": str, "gesto": str},
     "risposta": {"id": int, "si": bool},
     "testo": {"testo": str},
-    "vista": {"id": int},                      # la frase e' stata letta o chiusa
+    "vista": {"id": int},                      # la frase (o la bottiglia) e' stata letta o chiusa
+    "foglio": {"id": int, "gesto": str},       # ricorda, basta
+    "luce": {"stanza": str, "accesa": bool},
+    "volume": {"valore": int},
+    "musica_va": {"secondi": int},
+    "disegno": {"dove": str, "tratti": list},  # terrazza, amico
     "vivo": {},
 }
 MAX_TESTO = 300
+FOGLIO = (312, 222)                            # misure del foglio da disegno
+MAX_TRATTI, MAX_PUNTI, COLORI = 200, 1500, 3
 
 
 class Sbagliato(ValueError):
@@ -41,7 +48,33 @@ def leggi(riga):
             raise Sbagliato(f"{m['t']}: campo {campo} mancante o sbagliato")
         if tipo is str and len(v) > MAX_TESTO:
             raise Sbagliato(f"{m['t']}: {campo} troppo lungo")
+    if m["t"] in VALORI and not VALORI[m["t"]](m):
+        raise Sbagliato(f"{m['t']}: valore non ammesso")
     return m
+
+
+def tratti_buoni(tratti):
+    """Un disegno: [[colore, x, y, x, y, ...], ...], tutto in numeri interi dentro il foglio."""
+    if not 0 < len(tratti) <= MAX_TRATTI:
+        return False
+    punti = 0
+    for t in tratti:
+        if not isinstance(t, list) or len(t) < 3 or len(t) % 2 == 0 or any(type(n) is not int for n in t):
+            return False
+        punti += len(t) // 2
+        if not 0 <= t[0] < COLORI or punti > MAX_PUNTI:
+            return False
+        if any(not 0 <= x <= FOGLIO[0] for x in t[1::2]) or any(not 0 <= y <= FOGLIO[1] for y in t[2::2]):
+            return False
+    return True
+
+
+VALORI = {
+    "foglio": lambda m: m["gesto"] in ("ricorda", "basta"),
+    "volume": lambda m: 0 <= m["valore"] <= 100,
+    "musica_va": lambda m: 0 <= m["secondi"] < 86400,
+    "disegno": lambda m: m["dove"] in ("terrazza", "amico") and tratti_buoni(m["tratti"]),
+}
 
 
 def rgb565(img):

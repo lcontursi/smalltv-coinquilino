@@ -20,10 +20,16 @@ Il codice che lo parla: `protocollo.py` (app) e `web/rete.js` (scheda). **Bozza 
 | `errore` | `perche` | |
 
 Campi di `stato`: `ora` (null = orologio della scheda; un numero solo nel simulatore), `eta` (`ragazzo`, `bimbo`),
-`umore`, `festa`, `voce`, `notte` (`[inizio, fine]` in minuti, o null), `meteo` (`dal`, `cielo`, `gradi`, `settimana`),
-`persone`, `stanze` (`[nome, gradi, luce]`), `musica`, `foto`, `domanda` (`id`, `testo`), `frase` (`id`, `testo`), `pensa`.
+`umore`, `festa`, `voce`, `notte` (`[inizio, fine]` in minuti, o null), `meteo` (`dal`, `cielo`, `gradi`, `settimana`, `ore`),
+`persone`, `stanze` (`[nome, gradi, luce]`), `musica` (anche `volume`, 0–100), `foto`, `domanda` (`id`, `testo`),
+`frase` (`id`, `testo`, `tema` o null), `bottiglia` (`id`, `da`, `testo`, `tratti`, o null), `pensa`.
 
 `meteo.dal` è la data del primo giorno di `settimana`, `AAAA-MM-GG`: senza rete la scheda toglie i giorni passati.
+`meteo.ore` = `{"gradi":[…],"cielo":"…"}`, 48 ore dalla mezzanotte di `dal`; una lettera per ora: `s` sole, `n` nuvole,
+`p` pioggia, `t` temporale, `g` neve. Se mancano, il sole non si trascina.
+
+`tratti` = `[[colore, x, y, x, y, …], …]`, numeri interi su un foglio 312×222, colori 0–2. Al massimo 200 tratti e
+1500 punti in tutto: chi riceve rifiuta il resto.
 
 **`voce` vale solo se è esattamente `true`.** Interruttore spento, mancante o `unavailable`: la frase resta scritta.
 
@@ -39,7 +45,12 @@ Poi al massimo 4096 byte. Pixel RGB565, byte alto per primo. L'`id` è il CRC-32
 | `ciao` | `v`, `token`, `pezzi` | per primo |
 | `tocco` | `cosa` (`alessio`, `musica`), `gesto` (`tocco`, `lungo`, `pausa`, `avanti`) | la reazione è già partita sulla scheda |
 | `risposta` | `id`, `si` | Sì / No a una domanda |
-| `vista` | `id` | frase letta o chiusa |
+| `vista` | `id` | frase letta o chiusa, bottiglia letta |
+| `foglio` | `id`, `gesto` (`ricorda`, `basta`) | puntina o strappo. Dopo `basta` la app **chiede conferma** |
+| `luce` | `stanza`, `accesa` | dito su una finestra. La finestra cambia solo quando lo dice lo `stato` |
+| `musica_va` | `secondi` | disco girato, quando si lascia |
+| `volume` | `valore`, 0–100 | copertina trascinata, quando si lascia |
+| `disegno` | `dove` (`terrazza`, `amico`), `tratti` | disegno finito |
 | `testo` | `testo`, massimo 300 caratteri | quello che ha detto la persona |
 | `vivo` | | ogni 10 secondi |
 
@@ -49,6 +60,9 @@ Poi al massimo 4096 byte. Pixel RGB565, byte alto per primo. L'`id` è il CRC-32
 - Tre secondi senza dati con un'immagine a metà: la scheda butta il pezzo, chiude e ricomincia da `ciao`.
 - Dodici secondi di silenzio: collegamento perso. La app chiude dopo 30 secondi senza messaggi.
 - Riprova dopo 0,5 secondi, poi raddoppia fino a 5.
+- `luce` senza conferma entro 4 secondi: la scheda dice «non risponde» e la finestra resta com'era.
+- `foglio` e `vista` della bottiglia, se la rete manca, aspettano sulla scheda e partono al ritorno. `luce`, `volume`,
+  `musica_va` e `disegno` per l'amico no: un comando vecchio non deve partire dopo.
 - `vista` e `risposta` si ripetono se lo `stato` contiene ancora lo stesso `id`. La app ignora gli `id` vecchi, quindi
   ripetere non fa danni. Gli `id` non si ripetono dopo un riavvio della app.
 
@@ -57,6 +71,7 @@ Poi al massimo 4096 byte. Pixel RGB565, byte alto per primo. L'`id` è il CRC-32
 - La scheda salva l'ultimo `stato` in memoria fissa: subito se cambiano `eta`, `voce` o `notte`, altrimenti al massimo
   ogni 10 minuti. All'accensione riparte da lì, senza frasi, domande o musica di allora.
 - Dopo 3 ore senza collegamento gradi, luci e presenze diventano «?».
+- Timer e disegno appeso stanno in memoria fissa: funzionano senza rete e restano dopo uno spegnimento.
 - L'ora viene dall'orologio della scheda. Se si accende senza rete non la conosce: **da risolvere nel firmware**
   (mostrare «--:--» finché non arriva).
 
@@ -70,4 +85,8 @@ Poi al massimo 4096 byte. Pixel RGB565, byte alto per primo. L'`id` è il CRC-32
 ## Da decidere prima del firmware
 
 - Il token viaggia in chiaro sulla rete di casa.
-- Un tocco non dice chi è stato: i comandi veri alla casa aspettano una decisione.
+- Un tocco non dice chi è stato: i comandi veri alla casa (`luce`) aspettano una decisione. Nella app vera passano
+  comunque dalla lista bianca, e valgono solo le stanze che ci sono.
+- La bottiglia fra due case ha bisogno di un collegamento sicuro, ancora da scegliere. Il testo e il disegno che
+  arrivano sono di un'altra persona: si mostrano e basta, non vanno mai allo strumento che comanda la casa.
+- `meteo.ore`: da controllare che cosa scarica già la app.

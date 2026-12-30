@@ -1,8 +1,8 @@
 /* Alessio: un bambino disegnato, in due eta' (ragazzo, bimbo). Origine: il sedere, y negativa in alto.
    Testa, capelli e busto sono pezzi pronti in memoria; occhi, bocca, braccia e gambe si disegnano al volo. */
 const POSTO = { // x, y, scala per scena
-  ragazzo: { riposo: [0, 175, 1.13], notte: [-44, 172, 1.06], altre: [78, 212, 1.2], settimana: [64, 260, .8] },
-  bimbo: { riposo: [0, 177, 1.2], notte: [-44, 172, 1.12], altre: [80, 256, 1.42], settimana: [70, 274, .98] },
+  ragazzo: { riposo: [0, 175, 1.13], notte: [-44, 172, 1.06], altre: [78, 212, 1.2], settimana: [64, 260, .8], ore: [64, 260, .8], disegno: [76, 238, .95] },
+  bimbo: { riposo: [0, 177, 1.2], notte: [-44, 172, 1.12], altre: [80, 256, 1.42], settimana: [70, 274, .98], ore: [70, 274, .98], disegno: [78, 268, 1.15] },
 };
 class Alessio {
   constructor(pezzi) { this.m = {}; this.pz = pezzi; this.scuro = true; this.colX = 290; }
@@ -14,12 +14,17 @@ class Alessio {
     const P = POSTO[S.eta][s] || POSTO[S.eta].altre, rel = s === 'riposo' || dorme;
     this.mo('x2', P[0] + (rel ? this.colX : 0), 45, 12); this.mo('y2', P[1], 70, 14); this.mo('s2', P[2] * (s === 'riposo' && S.festa ? (S.festa === 'halloween' ? .8 : .88) : 1), 60, 14);      // col cappello deve starci
     const rid = T < 1.3 && !dorme && s !== 'parla'; this.mo('ride', rid ? 1 : 0, 170, 18); this.mo('su', b || rel ? 1 : 0, 80, 15);
-    this.mo('salto', T < .35 && !dorme ? -22 * Math.sin(T / .35 * Math.PI) : 0, 420, 24); this.mo('nota', S.vede || S.umore === 'sorpreso' ? 1 : 0, 90, 12);
+    this.mo('salto', T < .35 && !dorme ? -22 * Math.sin(T / .35 * Math.PI) : 0, 420, 24); this.mo('nota', S.vede || S.faccia === 'sorpreso' ? 1 : 0, 90, 12);
+    // in mano: segue il dito e scalcia; lasciato, ricade con un rimbalzo
+    if (S.preso) { m.x2.a = S.dito.x - S.preso.dx; m.y2.a = S.dito.y - S.preso.dy; m.su.a = 1; for (const k of ['x2', 'y2']) { m[k].k = 260; m[k].d = 25; } } else { const giu = S.t - S.caduta < 1.1; m.x2.k = giu ? 90 : 45; m.x2.d = giu ? 13 : 12; m.y2.k = giu ? 150 : 70; m.y2.d = giu ? 9 : 14; }
+    this.mo('penzola', S.preso ? clamp(-m.x2.v * .05, -16, 16) : 0, 120, 9);
     const o = Math.sin(S.t * 15) * 6, g = S.bocca * 9, bal = Math.sin(S.t * 7.2) * 7; let L, R;
-    if (b) { L = [-17, -13]; R = [17, -15]; if (rid) { L = [-55, -50 + o]; R = [55, -50 - o]; } else if (s === 'parla') { L = [-41, -16 - g]; R = [47, -22 - g * 1.2]; } else if (s === 'musica' && S.suona) { L = [-48, -34 + bal]; R = [48, -34 - bal]; } else if (s === 'ascolta') R = [50, -52]; else if (s === 'settimana' || s === 'casa') R = [50, -44]; else if (S.vede) R = [44, -20]; }
-    else { L = [-34, -1]; R = [34, -1]; if (rid) R = [54 + o, -76]; else if (s === 'ascolta') R = [47, -76]; else if (s === 'pensa') { L = [-30, -8]; R = [22, -44]; } else if (s === 'musica' && S.suona) { L = [-42, -30 + bal]; R = [42, -30 - bal]; } else if (s === 'parla' || s === 'domanda') { L = [-33, -8]; R = [52, -42 - g]; } else if (s === 'settimana' || s === 'casa') { L = [-32, -8]; R = [53, -72]; } else if (!rel) { L = [-33, -6]; R = [33, -6]; } }
+    if (b) { L = [-17, -13]; R = [17, -15]; if (rid) { L = [-55, -50 + o]; R = [55, -50 - o]; } else if (s === 'parla') { L = [-41, -16 - g]; R = [47, -22 - g * 1.2]; } else if (s === 'musica' && S.suona) { L = [-48, -34 + bal]; R = [48, -34 - bal]; } else if (s === 'ascolta') R = [50, -52]; else if (s === 'settimana' || s === 'ore' || s === 'casa') R = [50, -44]; else if (S.vede) R = [44, -20]; }
+    else { L = [-34, -1]; R = [34, -1]; if (rid) R = [54 + o, -76]; else if (s === 'ascolta') R = [47, -76]; else if (s === 'pensa') { L = [-30, -8]; R = [22, -44]; } else if (s === 'musica' && S.suona) { L = [-42, -30 + bal]; R = [42, -30 - bal]; } else if (s === 'parla' || s === 'domanda') { L = [-33, -8]; R = [52, -42 - g]; } else if (s === 'settimana' || s === 'ore' || s === 'casa') { L = [-32, -8]; R = [53, -72]; } else if (!rel) { L = [-33, -6]; R = [33, -6]; } }
+    if (S.preso) { const k = Math.sin(S.t * 13) * 7; L = b ? [-46, -58 + k] : [-50, -78 + k]; R = b ? [46, -58 - k] : [50, -78 - k]; }
+    if (s === 'suona') { L = [b ? -52 : -54, -70 + o * 1.6]; R = [b ? 52 : 54, -70 - o * 1.6]; } if (S.coperto && !dorme) { L = [-15, -72]; R = [15, -72]; }
     this.mo('lx', L[0], 130, 15); this.mo('ly', L[1], 130, 15); this.mo('rx', R[0], 130, 15); this.mo('ry', R[1], 130, 15);
-    const e = S.guarda(m.x2.x, m.y2.x - 90); if (!S.vede) { if (s === 'settimana' || s === 'casa' || s === 'foto') { e[0] = .75; e[1] = -.55; } else if (s === 'pensa') { e[0] = .5; e[1] = -.95; } else if (!rel) e[0] = Math.max(.15, e[0]); }
+    const e = S.guarda(m.x2.x, m.y2.x - 90); if (!S.vede) { if (s === 'settimana' || s === 'ore' || s === 'casa' || s === 'foto') { e[0] = .75; e[1] = -.55; } else if (s === 'pensa') { e[0] = .5; e[1] = -.95; } else if (!rel) e[0] = Math.max(.15, e[0]); }
     this.mo('ex', e[0], 170, 19); this.mo('ey', e[1], 170, 19); for (const k in m) m[k].step(dt);
   }
   /* volume con due toni: chiaro spostato verso la luce, in alto a sinistra */
@@ -34,14 +39,15 @@ class Alessio {
     else { c.strokeStyle = this.q(omP); c.lineWidth = 1.1; c.beginPath(); for (const k of [-.45, .05]) { c.moveTo(px + Math.cos(a + k) * r * .55, py + Math.sin(a + k) * r * .55); c.lineTo(px + Math.cos(a + k) * r * .98, py + Math.sin(a + k) * r * .98); } c.stroke(); }
     tr(om, w, 0); tr(col, w - 3.5, -1.2);
   }
+  scalcia(S, s) { return this.m.penzola.x + (S.preso ? Math.sin(S.t * 14 + s * 1.6) * 6 : 0); }
   gambe(c, S, b, G, Go, Sc, So) {
     const su = this.m.su.x; c.lineCap = 'round';
     if (b) { // seduto con le gambette aperte in avanti: si vedono i piedi
-      for (const s of [-1, 1]) { const k = Math.sin(S.t * 2.3 + s) * 1.6 + (this.m.ride.x * Math.sin(S.t * 17 + s * 2) * 4); c.strokeStyle = this.q(Go); c.lineWidth = 21; c.beginPath(); c.moveTo(s * 13, -3); c.quadraticCurveTo(s * 28, -4, s * 28, 6 + k); c.stroke(); c.strokeStyle = this.q(G); c.lineWidth = 17; c.beginPath(); c.moveTo(s * 13, -4); c.quadraticCurveTo(s * 27, -5, s * 27, 4 + k); c.stroke(); const p = new Path2D(); p.ellipse(s * 30, 9 + k, 10, 12, s * .35, 0, TAU); this.vol(c, p, Sc, So, -2, -2); }
+      for (const s of [-1, 1]) { const k = this.scalcia(S, s) * .7 + Math.sin(S.t * 2.3 + s) * 1.6 + (this.m.ride.x * Math.sin(S.t * 17 + s * 2) * 4); c.strokeStyle = this.q(Go); c.lineWidth = 21; c.beginPath(); c.moveTo(s * 13, -3); c.quadraticCurveTo(s * 28, -4, s * 28, 6 + k); c.stroke(); c.strokeStyle = this.q(G); c.lineWidth = 17; c.beginPath(); c.moveTo(s * 13, -4); c.quadraticCurveTo(s * 27, -5, s * 27, 4 + k); c.stroke(); const p = new Path2D(); p.ellipse(s * 30, 9 + k, 10, 12, s * .35, 0, TAU); this.vol(c, p, Sc, So, -2, -2); }
       return;
     }
     for (const s of [-1, 1]) {
-      const sw = Math.sin(S.t * 2 + (s > 0 ? 2.2 : 0)) * 5 * su, kx = lerp(s * 12, s * 15, su), ky = lerp(18, 5, su), fx = kx + sw * .7 + s * .5, fy = lerp(42, 30, su) - Math.abs(sw) * .25;
+      const sw = Math.sin(S.t * 2 + (s > 0 ? 2.2 : 0)) * 5 * su + this.scalcia(S, s), kx = lerp(s * 12, s * 15, su), ky = lerp(18, 5, su), fx = kx + sw * .7 + s * .5, fy = lerp(42, 30, su) - Math.abs(sw) * .25;
       c.strokeStyle = this.q(Go); c.lineWidth = 21; c.beginPath(); c.moveTo(s * 11, -2); c.lineTo(kx, ky); c.lineTo(fx, fy - 6); c.lineJoin = 'round'; c.stroke(); c.strokeStyle = this.q(G); c.lineWidth = 17; c.beginPath(); c.moveTo(s * 11 - 1.5, -3); c.lineTo(kx - 1.5, ky - 1); c.lineTo(fx - 1.5, fy - 7); c.stroke();
       c.fillStyle = this.q('#6C8AC0'); c.beginPath(); c.roundRect(fx - 11, fy - 3, 22, 6, 3); c.fill();
       const p = new Path2D(); p.moveTo(fx - 11, fy + 10); p.bezierCurveTo(fx - 13, fy - 2, fx + 11, fy - 2, fx + 12 + s * 2, fy + 10); p.closePath(); this.vol(c, p, Sc, So, -2, -1); c.fillStyle = this.q('#FFF8EA'); c.beginPath(); c.roundRect(fx - 13, fy + 8, 27, 6, 3); c.fill(); c.strokeStyle = this.q('#FFF8EA'); c.lineWidth = 2; c.beginPath(); c.moveTo(fx - 4, fy + 3); c.lineTo(fx + 5, fy + 3); c.stroke();
@@ -51,7 +57,7 @@ class Alessio {
     const m = this.m, b = S.eta === 'bimbo', no = S.scena === 'notte', resp = Math.round(Math.sin(S.t * (no ? 1.4 : 1.9)) * 3) / 3, pelle = '#FCD3AE', omP = '#EDAF87';
     const M = b ? '#8E9DBD' : '#F7BC37', Mo = b ? '#7282A5' : '#D9942A'; 
     const salto = m.salto.x * .7; c.save(); c.translate(Math.round(m.x2.x), Math.round(m.y2.x + salto)); c.scale(m.s2.x, m.s2.x); this.sc = m.s2.a;
-    if (!no && !(S.scena === 'riposo')) { c.fillStyle = 'rgba(40,12,20,.28)'; c.beginPath(); c.ellipse(2, (b ? 17 : 56) - salto / m.s2.x, b ? 46 : 31, 5, 0, 0, TAU); c.fill(); }
+    if (!no && S.scena !== 'riposo' && !S.preso && S.t - S.caduta > .5) { c.fillStyle = 'rgba(40,12,20,.28)'; c.beginPath(); c.ellipse(2, (b ? 17 : 56) - salto / m.s2.x, b ? 46 : 31, 5, 0, 0, TAU); c.fill(); }
     if (no) { this.dorme(c, S, b, M, Mo, pelle, omP, resp); c.restore(); return; }
     if (!b) this.gambe(c, S, b, '#3F62A3', '#2C4780', '#E4503B', '#B93628');
     // busto
@@ -65,9 +71,10 @@ class Alessio {
     if (b) this.gambe(c, S, b, '#8391B2', '#6A789B', '#FBF6EA', '#DCD3C2');
     // collo e testa
     c.fillStyle = this.q(omP); c.beginPath(); c.ellipse(0, sp + 1, 11, 7, 0, 0, TAU); c.fill();
-    const w = b ? 15 : 15, sx = b ? 21 : 21, indica = S.scena === 'settimana' && !(m.ride.x > .4);
-    this.braccio(c, -sx, sp + 11, m.lx.x, m.ly.x, w, M, Mo, pelle, omP, false); this.braccio(c, sx, sp + 11, m.rx.x, m.ry.x, w, M, Mo, pelle, omP, indica && !b);
-    c.translate(0, sp - (b ? 29 : 31) + resp * .8); this.testa(c, S, b, pelle, omP, m.ex.x * .09 + Math.sin(S.t * .9) * .025 + m.ride.x * Math.sin(S.t * 9) * .04 + (S.scena === 'musica' && S.suona ? Math.sin(S.t * 7.2) * .07 : 0)); c.restore();
+    const w = b ? 15 : 15, sx = b ? 21 : 21, indica = (S.scena === 'settimana' || S.scena === 'ore') && !(m.ride.x > .4);
+    const braccia = () => { this.braccio(c, -sx, sp + 11, m.lx.x, m.ly.x, w, M, Mo, pelle, omP, false); this.braccio(c, sx, sp + 11, m.rx.x, m.ry.x, w, M, Mo, pelle, omP, indica && !b); };
+    if (!S.coperto) braccia(); c.save();
+    c.translate(0, sp - (b ? 29 : 31) + resp * .8); this.testa(c, S, b, pelle, omP, m.ex.x * .09 + Math.sin(S.t * .9) * .025 + m.ride.x * Math.sin(S.t * 9) * .04 + (S.scena === 'musica' && S.suona ? Math.sin(S.t * 7.2) * .07 : 0) + clamp(m.penzola.x * .012, -.2, .2)); c.restore(); if (S.coperto) braccia(); c.restore();
     if (b && S.scena === 'parla' && S.t - S.ts > .45 && S.t - S.ts < 9) { const u = S.t - S.ts - .45; this.ciuccio(c, 108 + Math.min(u, .62) * 44, Math.min(268, 165 - 170 * u + 460 * u * u), 1.35); }
   }
   testa(c, S, b, pelle, omP, rot) {
@@ -78,9 +85,9 @@ class Alessio {
     if (b) { f.moveTo(0, -40); f.bezierCurveTo(27, -40, 41, -22, 41, -1); f.bezierCurveTo(41, 6, 42, 11, 40, 18); f.bezierCurveTo(35, 33, 15, 38, 0, 38); f.bezierCurveTo(-15, 38, -35, 33, -40, 18); f.bezierCurveTo(-42, 11, -41, 6, -41, -1); f.bezierCurveTo(-41, -22, -27, -40, 0, -40); }
     else { f.moveTo(0, -38); f.bezierCurveTo(23, -38, 35, -22, 35, -4); f.bezierCurveTo(35, 3, 39, 9, 37, 19); f.bezierCurveTo(33, 33, 14, 39, 0, 39); f.bezierCurveTo(-14, 39, -33, 33, -37, 19); f.bezierCurveTo(-39, 9, -35, 3, -35, -4); f.bezierCurveTo(-35, -22, -23, -38, 0, -38); }
     this.vol(c, f, pelle, omP, -3.5, -3); }, sc);
-    c.rotate(rot); const um = S.umore, stanco = um === 'stanco', triste = um === 'triste';
+    c.rotate(rot); const um = S.faccia, stanco = um === 'stanco', triste = um === 'triste';
     c.save(); for (const [r, a] of [[14, .22], [10.5, .3], [7, .3]]) { c.globalAlpha = a; c.fillStyle = this.q('#F0634F'); for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * (b ? 27 : 25) + ex * 2, 18 - ri * 2, r * (b ? .92 : .86), r * (b ? .74 : .72), 0, 0, TAU); c.fill(); } } c.globalAlpha = 1; c.restore();
-    const dx = b ? 17 : 14.5, y = b ? 5 : 3, rx = b ? 7.2 : 5.9, ry = b ? 8.4 : 7.6, px = ex * 4, py = ey * 3, v = m.nota.x, ch = no ? 1 : Math.max(S.chiusi, ri, stanco ? .42 : um === 'felice' && S.scena === 'riposo' && !S.vede ? .9 : 0), scu = '#3A2119'; c.lineCap = 'round';
+    const dx = b ? 17 : 14.5, y = b ? 5 : 3, rx = b ? 7.2 : 5.9, ry = b ? 8.4 : 7.6, px = ex * 4, py = ey * 3, v = m.nota.x, ch = no ? 1 : Math.max(S.chiusi, ri, stanco ? .42 : um === 'felice' && (S.carezza > S.t || !S.vede && S.scena !== 'parla') ? .9 : 0), scu = '#3A2119'; c.lineCap = 'round';
     for (const s of [-1, 1]) {
       c.save(); c.translate(s * dx + px, y + py);
       if (ch > .75) { c.strokeStyle = this.q(scu); c.lineWidth = 2.6; c.beginPath(); if ((ri > .5 || um === 'felice') && !no) c.arc(0, 4, 6.2, Math.PI + .35, TAU - .35); else c.arc(0, -3, 6.2, .4, Math.PI - .4); c.stroke(); }
@@ -89,7 +96,7 @@ class Alessio {
       c.strokeStyle = this.q(b ? '#7A5138' : H); c.lineWidth = b ? 2.2 : 3.2; c.beginPath(); const by = y - ry - 6 - v * 3 - ri * 2 + py * .4; const giu = triste ? 5 : stanco ? 3 : 0; c.moveTo(s * (dx - 6) + px * .6, by + (s > 0 ? -.5 : 1) - giu * .6); c.quadraticCurveTo(s * (dx + 1) + px * .6, by - 4 + giu * .5, s * (dx + 7) + px * .6, by + 1.5 + giu * .7); c.stroke();
     }
     const nx = px * 1.25, ny = 14 + py; c.fillStyle = this.q('#EFA47C'); c.beginPath(); c.ellipse(nx, ny, b ? 4 : 4.6, b ? 3 : 3.6, 0, 0, TAU); c.fill(); c.fillStyle = this.q('#FFE6CF'); c.beginPath(); c.ellipse(nx - 1.2, ny - 1.4, 1.6, 1, 0, 0, TAU); c.fill();
-    const cx = px * .95, cy = (b ? 25 : 24) + py * .8, ci = b && !(S.scena === 'parla' && S.t - S.ts > .45) && !(ri > .4);
+    const cx = px * .95, cy = (b ? 25 : 24) + py * .8, ci = b && !(S.scena === 'parla' && S.t - S.ts > .45) && !(ri > .4) && !S.ciuccio && !(S.soffia > S.t);
     if (ci) this.ciuccio(c, cx, cy - 1 + Math.sin(S.t * (no ? 1.4 : 3.1)) * .7, .92);
     else if (S.bocca > .12 || ri > .4) { const a = Math.max(S.bocca, ri * .8), k = ri > .4 ? 10 : 6.5; const p = new Path2D(); p.moveTo(cx - k, cy - 2); p.quadraticCurveTo(cx, cy - 4 + (ri > .4 ? 3 : -1), cx + k, cy - 2); p.bezierCurveTo(cx + k, cy + 3 + a * 9, cx - k, cy + 3 + a * 9, cx - k, cy - 2); c.fillStyle = this.q('#7C1F2A'); c.fill(p); c.save(); c.clip(p); c.fillStyle = this.q('#F0705E'); c.beginPath(); c.ellipse(cx, cy + 5 + a * 4, k * .7, 4, 0, 0, TAU); c.fill(); c.fillStyle = this.q('#FFFFFF'); if (b) c.fillRect(cx - 3, cy - 5, 6, 4.4); else c.fillRect(cx - k, cy - 6, k * 2, 5); c.restore(); }
     else { c.strokeStyle = this.q('#8C3B30'); c.lineWidth = 2.5; c.beginPath(); if (no) c.arc(cx, cy - 1, 3.5, .3, Math.PI - .3); else if (um === 'sorpreso') c.ellipse(cx, cy + 1, 4, 5, 0, 0, TAU); else if (triste) { c.moveTo(cx - 8, cy + 3); c.quadraticCurveTo(cx, cy - 4, cx + 8, cy + 3); } else if (stanco) { c.moveTo(cx - 6, cy + 1); c.lineTo(cx + 6, cy); } else { c.moveTo(cx - 9, cy - 2); c.quadraticCurveTo(cx, cy + 7 + v * 2, cx + 10, cy - 3.5); } c.stroke(); }
