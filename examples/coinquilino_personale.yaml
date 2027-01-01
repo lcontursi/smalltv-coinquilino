@@ -297,3 +297,34 @@ feeds:                                 # notizie: feed RSS, ognuno con la sua et
 #   tips:                              # le righe in fondo alla principale (dopo meteo e secondo impegno)
 #     - "Slalom: guarda avanti"
 #     - "Casco allacciato, sempre"
+
+# ---- Alessio sulla scheda da 3,5 pollici col dito (Freenove FNK0104N, firmware/freenove/)
+# La scheda si collega da sola ad AppDaemon: in appdaemon.yaml servono "http:" con url http://0.0.0.0:5050
+# e una riga "api:" (senza, AppDaemon 4.6 tiene spenta la porta). Con la scheda control e ha_mcp_url non
+# valgono: si comandano solo le luci delle sue stanze, la musica mostrata e l'interruttore della voce.
+# display: board
+# board_token: !secret alessio_scheda   # almeno 16 caratteri, lo stesso dato alla scheda con collega.py
+# board_route: alessio                  # l'indirizzo per la scheda: http://...:5050/app/alessio
+# board_look: bimbo                     # bimbo | ragazzo (senza: bimbo sotto i 7 anni di age)
+# board_label: Alessio                  # le stanze si leggono da Home Assistant: luci e un termometro con questa
+#                                       # etichetta, raggruppati per stanza e piano
+# board_floors: [Piano terra, Primo piano]   # i piani dal basso in alto (senza: l'ordine di Home Assistant)
+# board_rooms:                          # oppure a mano, invece dell'etichetta
+#   - name: Studio
+#     floor: Primo piano
+#     temperature: sensor.studio_temperatura      # o un climate
+#     lights: [light.studio]            # solo light.*: tutto il resto si rifiuta
+# Gli avvisi di casa: con l'etichetta bastano gas, fumo, monossido, acqua e centrale d'allarme (urgenti), porte e
+# cancelli aperti da 10 minuti (una frase). Il resto si scrive qui. Alessio legge soltanto: non comanda niente.
+# board_alerts:
+#   - binary_sensor.gas_cucina          # dal suo tipo si capisce gia' tutto
+#   - entity: switch.allarme
+#     state: "off"                      # senza: on (lock: unlocked, cover: open)
+#     minutes: 5                        # dopo quanto
+#     text: L'allarme è spento
+#     level: avviso                     # urgente = cartello finche' non si tocca «Ho visto»; avviso = una frase, mai di notte
+#     room: Ingresso                    # facoltativo
+# voice_switch: input_boolean.voce_alessio   # la scheda parla solo se e' "on", e mai di notte
+# ha_url: http://192.168.1.10:8123      # con ha_token: per la voce, le parole e le copertine
+# ha_token: !secret ha_token            # (senza, vale ha_mcp_token)
+# stt_entity: stt.faster_whisper        # chi capisce le parole dette al microfono; in italiano almeno "small"

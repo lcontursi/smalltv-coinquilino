@@ -21,6 +21,9 @@ README in due lingue (`README.md` inglese, `README.it.md` italiano).
   e (2.0) schermate a tutto cubo (`settimana`, `schermata_casa`, `schermata_consumi`).
 - `meteo.py` (2.0) — i giorni di Open-Meteo (7 passati, oggi, 3 dopo) e le frasi di confronto.
   Con `past_days` l'indice 0 di `daily` NON è oggi: usare `meteo.oggi_i` / `self._giorni()`.
+- `scheda.py` — la scheda da 3,5" col dito (`display: board`): collegamento, stato, comandi; `protocollo.py` è lo stesso
+  del simulatore. Le funzioni async stanno nel loop di AppDaemon e non chiamano mai HA.
+- `avvisi.py` — gli avvisi di casa della scheda (gas, acqua, cancello aperto): regole e testi, nessuna chiamata a HA.
 - `pagine.py` (3.7) — il cubo a pagine (`character: pagine`): stile Inter, nove pagine 240×200, calcoli puri
   (orari, conti, luna, avvisi). In `coinquilino.py` i metodi `_pg_*`; niente chiacchiere in questa modalità.
 - `fonts/` — Fredoka, Silkscreen e Inter (OFL).
@@ -39,7 +42,7 @@ ruff check apps tests
 
 Usa sempre il venv del progetto (`.venv/`, in `.gitignore`), non il Python di sistema:
 `.venv/Scripts/python -m pytest -q` e `.venv/Scripts/python -m ruff check apps tests`.
-Dipendenze: `pillow requests pyyaml pytest ruff`.
+Dipendenze: `pillow requests pyyaml aiohttp pytest ruff`.
 
 Prima di dire che una modifica è finita: tutti i test verdi e ruff pulito.
 

@@ -240,6 +240,19 @@ picked from the dashboard (`voice_player_select`, `voice_select`, `voices`). `vo
 names to engines (`{tts, language, options}`), and `voice_fallback` (one name or an ordered
 list) speaks when the engine fails.
 
+### On the touch board (experimental)
+
+With `display: board` Alessio lives on a 3.5-inch Freenove ESP32-S3 touch board (FNK0104N) instead of the cube:
+weather, rooms, music and photos respond to touch, and holding him down lets you talk. The board's program is in
+[`firmware/freenove/`](firmware/freenove/LEGGIMI.md). The board connects by itself to AppDaemon's port 5050 with its
+own token: `appdaemon.yaml` needs `http:` with `url: http://0.0.0.0:5050` and an `api:` line. Only the lights of the
+listed rooms can be switched (plus the music on screen). It speaks only while `voice_switch` is on, never at night.
+Speech and speech recognition go through Home Assistant (`voice_tts`, `stt_entity`, `ha_url`, `ha_token`).
+Gas, smoke, water and alarm alerts cover everything until someone taps «Ho visto» (seen); a gate left open is a single
+sentence (`board_alerts`). **This is not a safety system:** your real alarms must keep warning on their own.
+The `board_*` options are explained at the end of
+[`examples/coinquilino_personale.yaml`](examples/coinquilino_personale.yaml).
+
 ### Pages mode (no character)
 
 Set `character: pagine` and the cube stops being a roommate: it shows a few information pages in

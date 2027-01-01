@@ -40,6 +40,8 @@ class FakeHass:
     def log(self, msg, level="INFO"): self.logs.append((level, msg))
     def set_state(self, entity, state=None, attributes=None): self.published[entity] = (state, attributes)
     def call_service(self, service, **kw): self.services.append((service, kw))
+    def register_route(self, cb, route): self.__dict__.setdefault("rotte", {})[route] = cb
+    def render_template(self, template): return self.__dict__.get("modello", "")
 
 
 hassapi = types.ModuleType("appdaemon.plugins.hass.hassapi")

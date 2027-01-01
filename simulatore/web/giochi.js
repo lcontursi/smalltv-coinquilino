@@ -1,5 +1,5 @@
 /* Quello che si vede quando si usa il dito: timer, foglio strappato, disegni, bottiglia, bolle. Si aggiunge a Scena. */
-const EXTRA = ['carica', 'suona', 'bottiglia', 'spedire'];
+const EXTRA = ['carica', 'suona', 'bottiglia', 'spedire', 'avviso', 'altro', 'tempi', 'impostazioni'];
 const durata = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
 function tratti(c, t, spesso = 5) { c.lineCap = c.lineJoin = 'round'; c.lineWidth = spesso; for (const r of t) { c.strokeStyle = COLORI[r[0]]; c.beginPath(); c.moveTo(r[1], r[2]); if (r.length === 3) c.lineTo(r[1] + .1, r[2]); for (let i = 3; i < r.length; i += 2) c.lineTo(r[i], r[i + 1]); c.stroke(); } }
 const Giochi = {
@@ -13,16 +13,29 @@ const Giochi = {
   sotto(c, S) {
     if (S.scena === 'riposo' && S.quadro) { c.save(); c.translate(64, 224); this.pz.usa(c, 'quadro ' + (this.nq = S.quadro === this.vq ? this.nq : (this.nq || 0) + 1), 112, 88, c => { const p = new Path2D(); p.rect(-49, -36, 98, 72); this.carta(c, p, '#FFFDF6', 3); c.save(); c.translate(-45, -32); c.scale(.288, .288); tratti(c, S.quadro, 9); c.restore(); c.fillStyle = ROSSO; c.beginPath(); c.arc(0, -36, 5, 0, TAU); c.fill(); }); this.vq = S.quadro; c.restore(); }
     if (S.scena === 'ore') this.pillola(c, S.fraOre ? S.fraOre === 1 ? 'Fra un\'ora' : `Fra ${S.fraOre} ore` : 'Adesso', 312, 294, 26);
-    if (S.scena === 'riposo' && S.bottiglia) this.bottiglia(c, 404, 290 + Math.round(Math.sin(S.t * 2) * 2), .16, 1);
+    if (S.scena === 'riposo' && S.bottiglia) this.bottiglia(c, 184, 290 + Math.round(Math.sin(S.t * 2) * 2), .16, 1);
     const l = S.t - S.lancio; if (l < 2.2 && S.scena === 'riposo') { const u = l / 2.2; if (u < .6) { const v = u / .6; this.bottiglia(c, lerp(300, 150, v), lerp(120, 232, v) - Math.sin(v * Math.PI) * 60, -v * 6, lerp(1, .5, v)); } else this.bottiglia(c, 150 - (u - .6) * 40, 234 + Math.sin(l * 7) * 2, .3, .5 * (1.6 - u)); }
-    if (S.timer && S.scena !== 'notte' && !EXTRA.includes(S.scena) && !['parla', 'disegno'].includes(S.scena)) this.pillola(c, durata(S.timer.fine - this.adesso()), S.scena === 'riposo' ? 76 : 434, 296, S.scena === 'riposo' ? 28 : 23, ROSSO, '#FFFFFF', 74);
+    if (S.timer && S.scena !== 'notte' && (!EXTRA.includes(S.scena) || BARRA.includes(S.scena)) && !['parla', 'disegno'].includes(S.scena)) this.pillola(c, durata(S.timer.fine - this.adesso()), S.scena === 'riposo' ? 76 : BARRA.includes(S.scena) ? 62 : 434, BARRA.includes(S.scena) ? 298 : 296, S.scena === 'riposo' ? 28 : BARRA.includes(S.scena) ? 20 : 23, ROSSO, '#FFFFFF', 74);
   },
   bottiglia(c, x, y, rot, k) { c.save(); c.translate(x, y); c.rotate(rot); c.scale(k, k); const p = new Path2D(); p.roundRect(-34, -15, 52, 30, 12); p.roundRect(14, -7, 22, 14, 3); this.carta(c, p, '#8FD0B4', 3); c.fillStyle = '#FFF6E0'; c.beginPath(); c.roundRect(-24, -8, 32, 16, 4); c.fill(); c.fillStyle = ROSSO; c.fillRect(-10, -8, 4, 16); c.fillStyle = '#A9713F'; c.beginPath(); c.roundRect(33, -6, 9, 12, 2); c.fill(); c.strokeStyle = '#D8F3E6'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(-24, -11); c.lineTo(2, -11); c.stroke(); c.restore(); },
   extra(c, S) {
-    const y = Math.round(this.m.extra.x), s = this.ultimoE; if (y < -260 || !s) return; const alto = s === 'carica' || s === 'spedire'; this.carta_appesa(c, y, alto ? 152 : 222); c.save(); c.translate(0, y); c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    const y = Math.round(this.m.extra.x), s = this.ultimoE; if (y < -260 || !s) return; const alto = s === 'carica' || s === 'spedire' || s === 'avviso'; this.carta_appesa(c, y, alto ? 152 : 222); c.save(); c.translate(0, y); c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
     if (s === 'carica' && S.carica) {
       const corre = S.carica.corre && S.timer, t = corre ? durata(S.timer.fine - this.adesso()) : String(MINUTI[S.carica.i]); c.font = '700 88px Fredoka'; c.fillText(t, corre ? 316 : 292, 114); if (!corre) { const w = c.measureText(t).width; c.font = '600 32px Fredoka'; c.textAlign = 'left'; c.fillText('min', 292 + w / 2 + 8, 112); c.fillStyle = ROSSO; for (const [d, yy] of [[-1, 58], [1, 122]]) { c.beginPath(); c.moveTo(192, yy + d * 13); c.lineTo(178, yy - d * 4); c.lineTo(206, yy - d * 4); c.fill(); } }
       this.tasto(c, TASTI.via, corre ? 'Ok' : 'Via', '#2E8B6A', ['via', 'tieni'].includes(S.premuto)); this.tasto(c, TASTI.lascia, corre ? 'Ferma' : 'Lascia', ROSSO, ['lascia', 'ferma'].includes(S.premuto));
+    }
+    if (s === 'avviso' && S.avviso) {
+      const una = S.righeA.length < 2; c.fillStyle = ROSSO; c.beginPath(); c.roundRect(168, 26, 296, 134, 8); c.fill(); c.fillStyle = '#FFFFFF'; const T = (t, f, q, yy) => { do c.font = `${f} ${q--}px Fredoka`; while (c.measureText(t).width > 276 && q > 13); c.fillText(t, 316, yy); };
+      if (una) T(S.righeA[0] || '', 700, 48, 86); else { c.font = `600 ${S.pxA}px Fredoka`; S.righeA.forEach((r, i) => c.fillText(r, 316, 66 + i * 38)); } T(S.avviso.dove, 600, 30, una ? 134 : 144); this.tasto(c, TASTI.visto, 'Ho visto', INK, S.premuto === 'visto');
+    }
+    if (s === 'altro') for (const [k, t] of [['foto', 'Foto'], ['disegno', 'Disegno'], ['timer', 'Timer'], ['impostazioni', 'Impostazioni']]) this.tasto(c, TASTI[k], t, '#2C7E93', S.premuto === k, 32);
+    if (s === 'tempi') { for (const n of [5, 10, 15, 30]) this.tasto(c, TASTI['min' + n], n + ' min', '#2C7E93', S.premuto === 'min' + n); this.tasto(c, TASTI.minuti, 'Altro tempo', '#2E8B6A', S.premuto === 'minuti'); }
+    if (s === 'impostazioni') {
+      [['volV', 'voce'], ['luceG', 'sole'], ['luceN', 'luna']].forEach(([k, segno], i) => {
+        for (const [q, t] of [['-', '−'], ['+', '+']]) this.tasto(c, TASTI[k + q], t, '#2C7E93', S.premuto === k + q, 50);
+        const y = 46 + i * 55; c.fillStyle = INK; c.save(); c.translate(244, y - 18); c.scale(1.5, 1.5); c.fill(new Path2D(SEGNI[segno])); c.restore(); c.font = '700 48px Fredoka'; c.fillText(k === 'volV' ? Math.min(S.volV, this.tettoV) : S[k], 337, y + 17);
+      });
+      for (const [k, t] of [['ragazzo', 'Ragazzino'], ['bimbo', 'Bambino']]) this.tasto(c, TASTI[k], t, S.eta === k ? '#2E8B6A' : '#8A93A6', S.premuto === k, 25);
     }
     if (s === 'suona') { c.font = '700 50px Fredoka'; c.fillText('Tempo', 316, 88); c.fillText('scaduto!', 316, 138); c.font = '500 25px Fredoka'; c.fillText('Tocca per fermarmi', 316, 196); }
     if (s === 'bottiglia' && S.bottiglia) { c.save(); c.translate(206, 26); c.scale(.7, .7); tratti(c, S.bottiglia.tratti, 6); c.restore(); let q = 27; const t = `${S.bottiglia.da}: ${S.bottiglia.testo}`; do c.font = `600 ${q--}px Fredoka`; while (c.measureText(t).width > 284 && q > 14); c.fillText(t, 316, 216); }
@@ -39,8 +52,10 @@ const Giochi = {
     for (const k of ['col0', 'col1', 'col2']) { const [x, yy] = TASTI[k], i = +k[3], su = S.dis.col === i; c.fillStyle = 'rgba(20,18,45,.28)'; c.beginPath(); c.arc(x + 31, yy + 32, su ? 26 : 19, 0, TAU); c.fill(); if (su) { c.fillStyle = '#FFF6E0'; c.beginPath(); c.arc(x + 29, yy + 29, 26, 0, TAU); c.fill(); } c.fillStyle = COLORI[i]; c.beginPath(); c.arc(x + 29, yy + 29, 19, 0, TAU); c.fill(); }
     this.tasto(c, TASTI.gomma, 'gomma', '#6B7690', S.premuto === 'gomma'); this.tasto(c, TASTI.fatto, 'fatto', '#2E8B6A', S.premuto === 'fatto');
   },
+  segnoA(S) { return !!S.avviso && S.avviso.visto && !S.vecchio && ['riposo', 'notte'].includes(S.scena); },
   /* davanti a tutto */
   sopra(c, S) {
+    if (this.segnoA(S)) { const [x, y] = SEGNO_A; for (const [r, col] of [[25, '#FFF6E0'], [21, ROSSO]]) { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); } c.fillStyle = '#FFFFFF'; c.textAlign = 'center'; c.font = '700 34px Fredoka'; c.fillText('!', x, y + 12); }
     if (S.scena === 'parla' && !S.locale) { const su = S.puntata === S.frase?.id; if (su) this.spillo(c, 316, 26, 1.1); else this.spillo(c, 440, 284, 1.15); }
     if (S.ciuccio) this.al.ciuccio(c, S.ciuccio.x, S.ciuccio.y - 4, 1.35);
     c.lineWidth = 2; for (const b of S.bolle) { c.strokeStyle = '#EAF8FF'; c.beginPath(); c.arc(Math.round(b.x), Math.round(b.y), b.r, 0, TAU); c.stroke(); c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(Math.round(b.x - b.r * .4), Math.round(b.y - b.r * .4), b.r * .2, 0, TAU); c.fill(); }

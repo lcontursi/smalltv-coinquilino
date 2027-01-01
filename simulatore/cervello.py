@@ -3,11 +3,14 @@
 Tiene lo stato completo (uno solo, sempre rimandabile da capo) e decide cosa dire. Dati inventati.
 """
 import colorsys
+import json
 import math
 import threading
 import time
 from datetime import date
 
+from casa_vantage import ZONE, CasaVantage
+from casona import Casona
 from PIL import Image, ImageDraw, ImageFilter
 from protocollo import Pezzo
 
@@ -16,6 +19,7 @@ SCELTE = {
     "umore": ("allegro", "felice", "stanco", "triste", "sorpreso"),
     "cielo": ("sole", "nuvole", "pioggia", "temporale", "neve"),
     "festa": ("", "natale", "compleanno", "halloween"),
+    "casa": ("piccola", "400", "800", "vantage"),
 }
 SI_NO = ("voce", "suona", "notte_auto")
 FRASI = {
@@ -31,14 +35,14 @@ FRASI = {
         "disegno": "Bello! Lo appendo in terrazza.", "spedito": "La bottiglia è partita!",
     },
     "bimbo": {
-        "breve": "Oggi piove! Plic, plic!",
-        "lunga": "Domani c'è il sole! Andiamo fuori? Io porto la palla. Tu porti la merenda.",
+        "breve": "Oggi piove. Serve l'ombrello.",
+        "lunga": "Domani c'è il sole. Si può andare fuori. Poi torna la pioggia, e fa anche freddo.",
         "domanda": "La luce è accesa. Spegniamo?",
-        "si": "Click! Buio!", "no": "Ancora luce!",
-        "risposta": "Domani sole! Tanto sole!",
-        "accendi": "Faccio finta! Click!",
-        "tema": "Basta meteo?", "meno": "Va bene! Basta.", "ancora": "Ancora! Ancora!",
-        "disegno": "Bello bello! Lo appendo!", "spedito": "Ciao ciao bottiglia!",
+        "si": "Fatto. Luce spenta.", "no": "Va bene, resta accesa.",
+        "risposta": "Domani c'è il sole.",
+        "accendi": "Qui è tutto per finta.",
+        "tema": "Meno meteo?", "meno": "Va bene, di meno.", "ancora": "Allora continuo.",
+        "disegno": "Bello. Lo appendo.", "spedito": "La bottiglia è partita.",
     },
 }
 # un sole e una casa, disegnati col dito da qualcun altro
@@ -48,6 +52,7 @@ SALUTO = [[1, 250, 40, 262, 46, 266, 58, 260, 70, 248, 74, 236, 70, 230, 58, 236
           [0, 100, 190, 100, 146, 128, 146, 128, 190], [2, 10, 192, 60, 186, 140, 194, 220, 187, 300, 192]]
 # le ore: una lettera per il cielo, cosi' lo stato resta piccolo
 LETTERE = {"sole": "s", "nuvole": "n", "pioggia": "p", "temporale": "t", "neve": "g"}
+ACQUA = {"sole": 5, "nuvole": 25, "pioggia": 80, "temporale": 90, "neve": 75}
 TEMPERATURE = {"sole": 19, "nuvole": 14, "pioggia": 12, "temporale": 11, "neve": 0}
 
 
@@ -83,10 +88,21 @@ def ore_finte(cielo, gradi):
             "cielo": "".join(LETTERE[giro[h // 4 % 6]] for h in range(48))}
 
 
-class Cervello:
-    """manda(messaggio) e manda_pezzo(pezzo) li mette il server: arrivano a tutte le schede collegate."""
+NON_CAPITO = "Non ho capito le parole. Me lo ripeti?"
+SENTITO = "Ti ho sentito bene, ma nel simulatore non so ancora capire le parole."
 
-    def __init__(self, manda=lambda m: None, manda_pezzo=lambda p: None, ritardo=1.6):
+
+class Cervello:
+    """manda(messaggio) e manda_pezzo(pezzo) li mette il server: arrivano a tutte le schede collegate.
+
+    parla(testo, eta) da' la frase in PCM, o None; manda_suono(id, pcm, vale) la manda a chi ha l'altoparlante.
+    """
+
+    def __init__(self, manda=lambda m: None, manda_pezzo=lambda p: None, ritardo=1.6, parla=None,
+                 manda_suono=lambda n, pcm, vale: None, capisci=None):
+        # capisci(pcm) da' le parole, o None; poi l'ultima voce sentita, e che cosa se n'e' capito
+        self.capisci, self.ascolto, self.capito = capisci, None, None
+        self.parla, self.manda_suono, self._turno = parla, manda_suono, 0
         self.manda, self.manda_pezzo, self.ritardo = manda, manda_pezzo, ritardo
         self.lucchetto = threading.RLock()
         self.registro = []                               # cosa ha fatto la scheda: si vede nella pagina
@@ -103,9 +119,12 @@ class Cervello:
         self.volume = 40
         self.stanze = [["Cucina", 20.4, True], ["Salotto", 19.8, True], ["Studio", 21.1, False],
                        ["Camera", 18.2, False], ["Bagno", 20.0, False], ["Ingresso", 17.6, True]]
+        self.casona = None                               # la casa grande: {"casa": "400"} o "800" oggetti
+        self.lettura = None                              # l'ultima lettura mirata, per il riquadro della pagina
         self.ricordi, self.meno, self.fatti = [], {}, set()
+        self.avviso, self.aperto = None, False           # il cartello urgente; il cancello rimasto aperto
         self.s = {"eta": "ragazzo", "umore": "allegro", "cielo": "pioggia", "festa": "", "voce": False,
-                  "suona": False, "notte_auto": True, "ora": None}
+                  "suona": False, "notte_auto": True, "ora": None, "casa": "piccola"}
 
     # ---------------------------------------------------------------- lo stato completo
     def stato(self):
@@ -118,19 +137,24 @@ class Cervello:
                 "notte": [23 * 60, 7 * 60] if s["notte_auto"] else None,
                 "meteo": {"dal": date.today().isoformat(), "cielo": s["cielo"], "gradi": t,
                           "ore": ore_finte(s["cielo"], t),
-                          "settimana": [[t, t - 4, s["cielo"]], [15, 7, "sole"], [13, 9, "pioggia"], [10, 6, "pioggia"],
-                                        [9, 4, "nuvole"], [11, 3, "sole"], [12, 5, "nuvole"]]},
+                          "settimana": [[t, t - 4, s["cielo"], ACQUA[s["cielo"]], 22, 437, 995],
+                                        [15, 7, "sole", 5, 12, 437, 996],
+                                        [13, 9, "pioggia", 85, 34, 437, 997], [10, 6, "pioggia", 70, 48, 437, 998],
+                                        [9, 4, "nuvole", 25, 18, 437, 999], [11, 3, "sole", 0, 9, 437, 1000],
+                                        [12, 5, "nuvole", 30, 15, 437, 1001]]},
                 "persone": ["Mario", "Anna"],
-                "stanze": [list(x) for x in self.stanze],
-                "musica": {"suona": s["suona"], "titolo": ("Onda lunga", "Via del Mare")[self._brano % 2],
-                           "artista": "I Fanali", "durata": 214, "volume": self.volume,
-                           "copertina": self.pezzi["copertina"].id},
+                "stanze": self.casona.stanze() if self.casona else [list(x) for x in self.stanze],
+                "piani": self.casona.piani() if self.casona else None,
+                "guasti": sorted(self.casona.giu) if self.casona else [],
+                "fuori": ["Cancello da chiudere"] if self.aperto else [], "avviso": self.avviso,
+                "musica": {**self._musica(), "copertina": self.pezzi["copertina"].id},
                 "foto": self.pezzi["foto"].id,
                 "bottiglia": self.bottiglia, "domanda": self.attesa, "frase": self.frase, "pensa": self.pensa,
             }
 
     def aggiorna(self):
-        self.manda(self.stato())
+        with self.lucchetto:                             # uno stato vecchio non deve arrivare dopo uno nuovo
+            self.manda(self.stato())
 
     def _nuovo(self):
         self._id += 1
@@ -141,8 +165,23 @@ class Cervello:
         if not testo:
             return
         with self.lucchetto:
-            self.frase, self.pensa = {"id": self._nuovo(), "testo": testo, "tema": tema}, False
-        self.aggiorna()
+            self._turno += 1
+            dopo = (testo, tema, self._turno)
+            voce, eta = self.parla and self.s["voce"] is True, self.s["eta"]
+        if voce:                                         # prima si prepara la voce, poi foglio e voce insieme
+            threading.Thread(target=lambda: self._mostra(*dopo, self.parla(testo, eta)), daemon=True).start()
+        else:
+            self._mostra(*dopo)
+
+    def _mostra(self, testo, tema, turno, pcm=None):
+        with self.lucchetto:
+            if turno != self._turno:                     # intanto ne e' arrivata un'altra
+                return
+            n = self._nuovo()
+            self.frase, self.pensa = {"id": n, "testo": testo, "tema": tema}, False
+            self.aggiorna()
+        if pcm:
+            self.manda_suono(n, pcm, lambda: self.s["voce"] is True and bool(self.frase) and self.frase["id"] == n)
 
     # ---------------------------------------------------------------- i comandi della pagina
     def comando(self, nome, valore=None):
@@ -153,6 +192,20 @@ class Cervello:
                 self.s[nome] = valore
                 if nome == "eta":
                     self.frase = self.attesa = None
+                elif nome == "casa":
+                    self.casona = (None if valore == "piccola" else CasaVantage() if valore == "vantage"
+                                   else Casona(int(valore)))
+                    self.lettura = None
+            elif nome in ("guasto", "zone") or nome == "suona" and isinstance(self.casona, CasaVantage):
+                if not isinstance(self.casona, CasaVantage):
+                    return False                                      # solo la casa a tre livelli
+                if nome == "zone":
+                    return valore in ZONE and self._suono_di_casa(lambda c: c.zone(valore))
+                if not isinstance(valore, bool):
+                    return False
+                if nome == "suona":
+                    return self._suono_di_casa(lambda c: c.suona(valore))
+                self.casona.stacca("Vantage", valore)
             elif nome in SI_NO and isinstance(valore, bool):
                 self.s[nome] = valore
             elif nome == "ora" and (valore is None or type(valore) is int and 0 <= valore < 1440):
@@ -165,6 +218,9 @@ class Cervello:
                 return True
             elif nome == "domanda":
                 self.attesa = {"id": self._nuovo(), "testo": F["domanda"]}
+            elif nome == "avviso" and valore in ("gas", "fine", "cancello"):
+                self._avvisa(valore)
+                return True
             elif nome == "bottiglia":
                 self.bottiglia = {"id": self._nuovo(), "da": "Anna", "testo": "Ciao!", "tratti": SALUTO}
             elif nome == "aereo":
@@ -181,9 +237,60 @@ class Cervello:
         self.aggiorna()
         return True
 
+    def _avvisa(self, cosa):
+        """gas = il cartello davanti a tutto, fine = e' passato, cancello = una frase e una riga nel riassunto."""
+        a = self.avviso
+        if cosa == "cancello":
+            self.aperto = not self.aperto
+            return self.di("Cancello da chiudere: è così da 10 minuti.", "casa") if self.aperto else self.aggiorna()
+        if cosa == "gas":
+            self.avviso = {"id": self._nuovo(), "titolo": "Allarme gas", "dove": "Cucina", "visto": False}
+            if self.parla and self.s["voce"] is True:
+                threading.Thread(target=self._voce_avviso, args=(self.avviso["id"], self.s["eta"]), daemon=True).start()
+        elif a:                                          # non visto: resta, ma dice che e' finito
+            self.avviso = None if a["visto"] else {**a, "dove": f"Cucina, finito alle {time.strftime('%H:%M')}"}
+        self.aggiorna()
+
+    def _voce_avviso(self, n, eta):
+        pcm = self.parla("Attenzione. Allarme gas: cucina.", eta)
+        if pcm:
+            self.manda_suono(n, pcm, lambda: self.s["voce"] is True and bool(self.avviso) and self.avviso["id"] == n)
+
+    def letto(self):
+        """Il riquadro "Cosa riceve Claude" della pagina. Non va alla scheda."""
+        with self.lucchetto:
+            c = self.casona
+            return {"casa": self.s["casa"], "capito": self.capito} if not c else {
+                "casa": self.s["casa"], "capito": self.capito,
+                "numeri": c.numeri(), "oggi": c.come_oggi(), "riassunto": c.riassunto(),
+                "lettura": self.lettura, "stato": len(json.dumps(self.stato(), ensure_ascii=False).encode())}
+
+    def _musica(self):
+        if isinstance(self.casona, CasaVantage):
+            return self.casona.musica()
+        return {"suona": self.s["suona"], "titolo": ("Onda lunga", "Via del Mare")[self._brano % 2],
+                "artista": "I Fanali", "durata": 214, "volume": self.volume}
+
+    def _copertina(self, tinta):
+        nuova = self.pezzi["copertina"] = Pezzo(copertina_finta(tinta=tinta), "copertina")
+        return nuova
+
+    def _suono_di_casa(self, fai):
+        """Cambia la musica della casa a piu' stanze; la copertina si manda solo se la musica mostrata e' un'altra."""
+        c = self.casona
+        prima = c.musica()["titolo"]
+        fai(c)
+        nuova = self._copertina(c.scelto().altro["tinta"]) if c.musica()["titolo"] != prima else None
+        self.aggiorna()
+        if nuova:
+            self.manda_pezzo(nuova)
+        return True
+
     def _luce(self, stanza, accesa):
         with self.lucchetto:
-            for x in self.stanze:
+            if self.casona:
+                self.casona.accendi(stanza, accesa)
+            for x in [] if self.casona else self.stanze:
                 if x[0] == stanza:                                    # solo le stanze che ci sono
                     x[2] = accesa
         self.aggiorna()
@@ -200,6 +307,25 @@ class Cervello:
             self.attesa = {"id": self._nuovo(), "testo": F["tema"], "tema": f["tema"]}
             self.aggiorna()
 
+    def ascoltato(self, pcm):
+        """Il microfono della scheda. La voce resta qui in memoria, l'ultima sola: mai su disco, mai in rete."""
+        with self.lucchetto:
+            self.ascolto, self.capito, self.pensa = pcm, None, True
+            self.registro = (self.registro + [{"t": "parlato", "secondi": round(len(pcm) / 32000, 1)}])[-12:]
+            self.aggiorna()
+
+        def capito():
+            testo = self.capisci and self.capisci(pcm)
+            if self.capisci:
+                self.capito = testo or "niente"
+            if testo:
+                self.evento({"t": "testo", "testo": testo[:300]})
+            else:
+                self.di(NON_CAPITO if self.capisci else SENTITO)
+        k = threading.Timer(0 if self.capisci else self.ritardo, capito)
+        k.daemon = True
+        k.start()
+
     # ---------------------------------------------------------------- quello che dice la scheda
     def evento(self, m):
         with self.lucchetto:
@@ -209,6 +335,10 @@ class Cervello:
             if t == "vista":
                 if self.frase and self.frase["id"] == m["id"]:
                     self.frase = None
+                if self.avviso and self.avviso["id"] == m["id"]:
+                    passato = "finito" in self.avviso["dove"]
+                    self.avviso = None if passato else {**self.avviso, "visto": True}
+                    self.aggiorna()
                 if self.bottiglia and self.bottiglia["id"] == m["id"]:
                     self.bottiglia = None
             elif t == "foglio":
@@ -217,7 +347,12 @@ class Cervello:
                 k = threading.Timer(self.ritardo / 4, self._luce, [m["stanza"], m["accesa"]])
                 k.daemon = True
                 k.start()
+            elif t == "voce":                                         # nella casa vera: l'interruttore della voce
+                self.s["voce"] = m["accesa"]
+                self.aggiorna()
             elif t == "volume":
+                if isinstance(self.casona, CasaVantage):
+                    self.casona.volume(m["valore"])
                 self.volume = m["valore"]
                 self.aggiorna()
             elif t == "disegno":
@@ -233,17 +368,25 @@ class Cervello:
                     self.pensa = True
                     self.aggiorna()
                     comando = any(p in m["testo"].lower() for p in ("accendi", "spegni"))
-                    k = threading.Timer(self.ritardo, self.di, [F["accendi" if comando else "risposta"]])
+                    frase, casa = F["accendi" if comando else "risposta"], self.casona and not comando
+                    if casa and (r := self.casona.rispondi(m["testo"])):
+                        frase, self.lettura = r
+                    k = threading.Timer(self.ritardo, self.di, [frase])
                     k.daemon = True
                     k.start()
+            elif t == "tocco" and m["cosa"] == "musica" and isinstance(self.casona, CasaVantage):
+                g = m["gesto"]
+                fai = {"pausa": lambda c: c.suona(not c.musica()["suona"]), "altra": CasaVantage.altra,
+                       "avanti": CasaVantage.avanti}.get(g)
+                if fai:
+                    self._suono_di_casa(fai)
             elif t == "tocco" and m["cosa"] == "musica":              # finto: non comanda nessun lettore
                 nuovo = None
                 if m["gesto"] == "pausa":
                     self.s["suona"] = not self.s["suona"]
                 elif m["gesto"] == "avanti":
                     self._brano += 1
-                    tinta = (.95, .5)[self._brano % 2]
-                    nuovo = self.pezzi["copertina"] = Pezzo(copertina_finta(tinta=tinta), "copertina")
+                    nuovo = self._copertina((.95, .5)[self._brano % 2])
                 self.aggiorna()
                 if nuovo:
                     self.manda_pezzo(nuovo)

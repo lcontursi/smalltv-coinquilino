@@ -9,7 +9,9 @@ import zlib
 VERSIONE = 1
 BLOCCO = 4096                                  # byte d'immagine per blocco
 TESTA = struct.Struct("<2sBBIII")              # "AL", versione, tipo, id (= crc), posizione, totale
-TIPO_PEZZO = 1
+TIPO_PEZZO, TIPO_SUONO, TIPO_ASCOLTO = 1, 2, 3
+MAX_SUONO = 900 * 1024                       # 28 secondi: di piu' la scheda non tiene
+MAX_ASCOLTO = 15 * 16000 * 2                  # 15 secondi dal microfono
 
 # Cosa puo' mandare la scheda: campo -> tipo. Tutto il resto si scarta.
 DALLA_SCHEDA = {
@@ -17,10 +19,12 @@ DALLA_SCHEDA = {
     "tocco": {"cosa": str, "gesto": str},
     "risposta": {"id": int, "si": bool},
     "testo": {"testo": str},
+    "parlato": {"byte": int},                  # annuncia quello che ha sentito il microfono, a blocchi
     "vista": {"id": int},                      # la frase (o la bottiglia) e' stata letta o chiusa
     "foglio": {"id": int, "gesto": str},       # ricorda, basta
     "luce": {"stanza": str, "accesa": bool},
     "volume": {"valore": int},
+    "voce": {"accesa": bool},                  # l'altoparlante toccato: la voce di Alessio, non la casa
     "musica_va": {"secondi": int},
     "disegno": {"dove": str, "tratti": list},  # terrazza, amico
     "vivo": {},
@@ -73,6 +77,7 @@ VALORI = {
     "foglio": lambda m: m["gesto"] in ("ricorda", "basta"),
     "volume": lambda m: 0 <= m["valore"] <= 100,
     "musica_va": lambda m: 0 <= m["secondi"] < 86400,
+    "parlato": lambda m: 0 < m["byte"] <= MAX_ASCOLTO and m["byte"] % 2 == 0,
     "disegno": lambda m: m["dove"] in ("terrazza", "amico") and tratti_buoni(m["tratti"]),
 }
 
@@ -85,6 +90,29 @@ def rgb565(img):
         v = (px[i] >> 3) << 11 | (px[i + 1] >> 2) << 5 | px[i + 2] >> 3
         out[j], out[j + 1] = v >> 8, v & 255
     return bytes(out)
+
+
+def blocchi(tipo, numero, dati):
+    for pos in range(0, len(dati), BLOCCO):
+        yield TESTA.pack(b"AL", VERSIONE, tipo, numero, pos, len(dati)) + dati[pos:pos + BLOCCO]
+
+
+class Ascolto:
+    """Quello che ha sentito il microfono, a blocchi in fila. Uno fuori posto e si butta tutto."""
+
+    def __init__(self, byte):
+        self.byte, self.dati = byte, bytearray()
+
+    def blocco(self, b):
+        """True = finito, False = ne manca, None = sbagliato."""
+        if len(b) <= TESTA.size or len(b) > TESTA.size + BLOCCO:
+            return None
+        pezzi, pcm = TESTA.unpack(b[:TESTA.size]), b[TESTA.size:]
+        if (pezzi != (b"AL", VERSIONE, TIPO_ASCOLTO, 0, len(self.dati), self.byte)
+                or len(self.dati) + len(pcm) > self.byte):
+            return None
+        self.dati += pcm
+        return len(self.dati) == self.byte
 
 
 class Pezzo:
@@ -100,6 +128,4 @@ class Pezzo:
                 "formato": "rgb565", "byte": len(self.dati)}
 
     def blocchi(self):
-        tot = len(self.dati)
-        for pos in range(0, tot, BLOCCO):
-            yield TESTA.pack(b"AL", VERSIONE, TIPO_PEZZO, self.id, pos, tot) + self.dati[pos:pos + BLOCCO]
+        return blocchi(TIPO_PEZZO, self.id, self.dati)

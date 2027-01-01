@@ -245,6 +245,18 @@ niente chiacchiere, solo risposte in chat e avvisi urgenti; il cubo a pagine sta
 `voices`; con `voices` a nomi ogni voce ha il suo motore, `{tts, language, options}`, e
 `voice_fallback` (un nome o un elenco in ordine) parla se il motore non risponde).
 
+### Sulla scheda col dito (sperimentale)
+
+Con `display: board` Alessio vive su una scheda Freenove ESP32-S3 da 3,5 pollici (FNK0104N) invece che sul
+cubo: meteo, stanze, musica e foto si toccano, e tenendolo premuto si può parlare. Il programma della scheda è
+in [`firmware/freenove/`](firmware/freenove/LEGGIMI.md). La scheda si collega da sola alla porta 5050 di
+AppDaemon con il suo token: in `appdaemon.yaml` servono `http:` con `url: http://0.0.0.0:5050` e una riga `api:`.
+Si comandano solo le luci delle stanze indicate (più la musica mostrata). Parla solo se `voice_switch` è acceso,
+mai di notte. La voce e le parole passano da Home Assistant (`voice_tts`, `stt_entity`, `ha_url`, `ha_token`).
+Gas, fumo, acqua e allarme passano davanti a tutto finché non si tocca «Ho visto»; un cancello rimasto aperto è una
+frase sola (`board_alerts`). **Non è un sistema di sicurezza:** gli allarmi veri devono continuare ad avvisare da soli.
+Le opzioni `board_*` sono spiegate in fondo a [`examples/coinquilino_personale.yaml`](examples/coinquilino_personale.yaml).
+
 ### Modalità a pagine (senza personaggio)
 
 Con `character: pagine` il cubo smette di essere un coinquilino: mostra qualche pagina informativa

@@ -13,6 +13,14 @@ class Molla {
 const GIORNI = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
 /* quanti giorni sono passati da una data AAAA-MM-GG: senza rete le previsioni invecchiano */
 const giorniDa = d => { const p = String(d).split('-').map(Number); if (p.length !== 3) return 0; const o = new Date(); return Math.max(0, Math.round((new Date(o.getFullYear(), o.getMonth(), o.getDate()) - new Date(p[0], p[1] - 1, p[2])) / 864e5)); };
+const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'], INTERI = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
+const dataGiorno = i => { const o = new Date(), d = new Date(o.getFullYear(), o.getMonth(), o.getDate() + i); return `${i ? INTERI[d.getDay()] : 'Oggi,'} ${d.getDate()} ${MESI[d.getMonth()]}`; };
+/* le righe del foglio sotto i giorni; quello che non si sa non si scrive */
+function dettaglioGiorno(g, i) {
+  if (!g) return []; const [, , cielo, acqua, vento, alba, tramonto] = g, n = Number.isFinite, h = m => `${m / 60 | 0}:${String(m % 60).padStart(2, '0')}`, r = [];
+  if (n(acqua)) r.push(`${cielo === 'neve' ? 'Neve' : 'Pioggia'} ${acqua}%`); if (n(vento)) r.push(`${r.length ? 'vento' : 'Vento'} ${vento} km/h`);
+  const righe = [r.join(', '), n(alba) && n(tramonto) ? `Sole dalle ${h(alba)} alle ${h(tramonto)}` : ''].filter(Boolean); return righe.length ? [dataGiorno(i), ...righe] : [];
+}
 const giorno = i => i === 0 ? 'oggi' : GIORNI[(new Date().getDay() + i) % 7];
 /* una frase per pagina, se ci sta: non si volta pagina a meta' di un discorso */
 function impagina(testo, largo, maxR, misura) {
