@@ -8,6 +8,7 @@ void schedaAccendi();                                // volume, timer e disegno 
 void schedaRicorda();                                // l'ultimo stato salvato, dopo aver preparato i disegni
 void schedaStato(const char *json);                  // dalla app
 void schedaDito(bool giu, int x, int y);
+void schedaTasto(bool giu);                         // il tasto BOOT, sul bordo: breve = muto, tenuto = parlagli
 void schedaPasso(float dt);
 void schedaComando(char q);                          // le lettere dalla seriale
 void eta(bool bimbo);

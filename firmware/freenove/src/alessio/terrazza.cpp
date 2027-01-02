@@ -60,7 +60,7 @@ void Terrazza::passo(const Casa &nuova, Stato &S, float dt) {
   T = O.T; ora = testoDa(k.ora.c_str()); const float larga = scrittaLarga(ora, true, T) + (ri ? 40 : 0);
   auto va = [&](Molla &m, float a, float K, float d) { m.a = a; m.k = K; m.d = d; if (!pronto) m.x = a; m.passo(dt); if (fabsf(m.a - m.x) < .2f && fabsf(m.v) < 1) { m.x = m.a; m.v = 0; } };
   va(fs, T, 70, 15); va(cx, ri ? 480 - 12 - larga / 2 : O.x, 70, 15); va(cy, O.y, 70, 15); if (ri) sinistra = cx.a - larga / 2; va(gap, ri ? 20 : 0, 70, 15); va(nuvola, ri || sc == ORE ? 0 : -190, 60, 12); va(sole, k.ore * 29, 200, 24); va(piano, k.piano, 110, 17); va(fila, k.barra ? 0 : 64, 90, 16);
-  const bool ex = sc == CARICA || sc == SUONA || sc == BOTTIGLIA || sc == SPEDIRE || sc == AVVISO || sc == ALTRO || sc == TEMPI || sc == IMPOSTA; if (ex) ultimaE = sc;
+  const bool ex = sc == CARICA || sc == SUONA || sc == BOTTIGLIA || sc == SPEDIRE || sc == AVVISO || sc == ALTRO || sc == TEMPI || sc == IMPOSTA || sc == WIFI_ || sc == RADIO; if (ex) ultimaE = sc;
   const bool qui[QUANTE] = {sc == SETTIMANA, sc == CASA, sc == MUSICA, sc == FOTO, sc == DOMANDA, ex, sc == DISEGNO}; for (int i = 0; i < QUANTE; i++) va(pag[i], qui[i] ? 0 : -270, i ? 60 : 55, i ? 11 : 10);
   va(carta, pa ? 0 : -270, 60, 11);
   size_t i = 0; while (i < ora.size() && ora[i] != ':') i++;
@@ -81,8 +81,8 @@ void Terrazza::passo(const Casa &nuova, Stato &S, float dt) {
     int da = 0, r = 0; for (auto &q : k.pagine[k.pagina]) { const int a = da + q.size() + 1; if (k.lettere > da && vecchie < a) sporca({176, fy + 72 + r * 37 - 32, 470, fy + 72 + r * 37 + 14}); da = a; r++; }
   }
   { const int q = reteX(sc); segna(6, k.staccata ? firma({q}) : 1, k.staccata ? Riq{q - 16, 284, q + 18, 312} : Riq{}); }
-  const bool cassa = sc != DISEGNO && sc != SPEDIRE; const int vx = cassaX(sc), yf_ = roundf(fila.x); segna(7, !cassa ? 1 : firma({k.voce, k.notte, k.volume == 0, vx}), cassa ? Riq{vx - 22, 272, vx + 22, 316} : Riq{});
-  const bool su = yf_ < 48 && !no; segna(38, su ? firma({yf_, inBarra(sc) ? int(sc) : 0}) : 1, su ? Riq{iconaX(0) - 22, 272 + yf_, iconaX(3) + 22, 320} : Riq{});
+  const bool cassa = sc != DISEGNO && sc != SPEDIRE; const int vx = cassaX(sc), yf_ = roundf(fila.x); segna(7, !cassa ? 1 : firma({k.muto || !k.volume, k.notte, vx}), cassa ? Riq{vx - 22, 272, vx + 22, 316} : Riq{});
+  const bool su = yf_ < 48 && !no; segna(38, su ? firma({yf_, inBarra(sc) ? int(sc) : 0, k.d && k.d->sola}) : 1, su ? Riq{iconaX(0) - 22, 272 + yf_, iconaX(3) + 22, 320} : Riq{});
   segna(8, k.mostra < 0 ? 1 : firma({k.mostra, ri}), k.mostra < 0 ? Riq{} : cartello(ri));
   segnaPagine();
   if (tutto || !pronto) { n = 0; sporca({0, 0, LARGO, ALTO}); }
@@ -124,11 +124,12 @@ void Terrazza::cifre(Tela &c) {
 void Terrazza::foglio(Tela &c, const Riq &r) {
   if (!tocca(r, rFoglio)) return; const int y = rFoglio.y0 + 18; appesa(c, y, FH);
   if (k.scena == PARLA && k.tira > 40) { const int q = ceilf((k.tira - 40) / 70 * 8); Via &v = c.via(); v.muovi(316, y + 16); for (int i = 1; i <= q; i++) v.linea(316 + (i % 2 ? 8 : -6), y + 16 + i * 27); c.tratto(v, 3, 0x8A7748); }
+  if (pensa) { c.salva(); c.sposta(316, y + 80); c.pezzo(chiaveDa(firma({62, pensa})), 282, 60, [&] { scrivi(c, testoDa(pensa == 2 ? "Ti ascolto" : "Ci penso"), false, 42, 0, 12, INK, .5f); }); c.torna(); }      // pronta: qui sotto si ridisegna quindici volte al secondo
   if (pensa == 2) {                                  // le barre seguono la voce: se non si muovono, non ti sente
-    scrivi(c, testoDa("Ti ascolto"), false, 42, 316, y + 92, INK, .5f); Via &v = c.via();
+    Via &v = c.via();
     for (int i = 0; i < 7; i++) { const float h = 14 + roundf(min(1.f, k.sente * 1.3f) * (.45f + .55f * fabsf(sinf(t * 7 + i * 1.7f))) * 52); v.tondo(238 + i * 23, y + 158 - h / 2, 14, h, 6.9f); } c.riempi(v, ROSSO); return;
   }
-  if (pensa) { scrivi(c, testoDa("Ci penso"), false, 42, 316, y + 92, INK, .5f); for (int i = 0; i < 3; i++) { const float u = max(0.f, sinf(t * 5 - i * .8f)); tondo(c, 276 + i * 40, y + 156 - u * 12, 11, mix(SABBIA, ROSSO, u)); } return; }
+  if (pensa) { for (int i = 0; i < 3; i++) { const float u = max(0.f, sinf(t * 5 - i * .8f)); tondo(c, 276 + i * 40, y + 156 - u * 12, 11, mix(SABBIA, ROSSO, u)); } return; }
   if (k.pagina >= int(k.pagine.size())) return; int n = k.lettere, i = 0;
   for (auto &q : k.pagine[k.pagina]) { const int b = y + 72 + 37 * i++; if (n > 0 && b - 32 < r.y1 && b + 14 > r.y0) scriviPronta(c, q, 32, 180, b, INK, n); n -= q.size() + 1; }
   const int p = k.pagine.size(); if (p > 1) for (int i = 0; i < p; i++) { Via &v = c.via(); v.ellisse(316 + (i - (p - 1) / 2.f) * 16, y + 249, 5, 5); c.riempi(v, i == k.pagina ? ROSSO : 0xE3D3AE); }
@@ -145,7 +146,7 @@ void Terrazza::appesa(Tela &c, float y, int alta) {
 void icona24(Tela &c, const uint8_t *d, size_t quanti, float k, uint32_t col) {
   Via &v = c.altra(); v.vuota(1); bool capo = true; for (size_t i = 0; i < quanti; i += 2) { if (d[i] == 255) { capo = true; i--; continue; } const float a = (d[i] * .1f - 12) * k, b = (d[i + 1] * .1f - 12) * k; if (capo) v.muovi(a, b); else v.linea(a, b); capo = false; } c.riempi(v, col);
 }
-/* le icone sul pavimento: quella della pagina aperta e' piena, con una lineetta; l'altoparlante c'e' sempre: un tocco zittisce, trascinandolo cambia il volume */
+/* le icone sul pavimento: quella della pagina aperta e' piena, con una lineetta; l'altoparlante c'e' sempre: un tocco zittisce tutta la scheda, trascinandolo cambia il volume */
 void Terrazza::barra(Tela &c, const Riq &r) {
   const uint32_t col = mix(CARTA, 0x7A6238, k.notte);
   auto una = [&](int quale, const uint8_t *d, size_t quanti, int x, int y, bool su) {
@@ -154,9 +155,9 @@ void Terrazza::barra(Tela &c, const Riq &r) {
       if (su) tondino(c, -9, 19, 18, 4, 2, col);
     }); c.torna();
   };
-  const Scena s = k.scena; const int y = roundf(fila.x), qui = !inBarra(s) ? -1 : s >= ALTRO ? 3 : s - SETTIMANA;
-  if (tocca(r, strato[38].r)) { una(0, I_SETTIMANA, sizeof I_SETTIMANA, iconaX(0), y, qui == 0); una(1, I_CASA, sizeof I_CASA, iconaX(1), y, qui == 1); una(2, I_MUSICA, sizeof I_MUSICA, iconaX(2), y, qui == 2); una(3, I_ALTRO, sizeof I_ALTRO, iconaX(3), y, qui == 3); }
-  if (tocca(r, strato[7].r)) { if (k.voce && k.volume) una(4, I_VOCE, sizeof I_VOCE, cassaX(s), 0, false); else una(5, I_MUTA, sizeof I_MUTA, cassaX(s), 0, false); }
+  const Scena s = k.scena; const int y = roundf(fila.x), radio = k.d && !k.d->radio.empty(), qui = !inBarra(s) ? -1 : s == RADIO ? 2 : s == MUSICA && radio ? 3 : s >= ALTRO ? 3 : s - SETTIMANA;
+  if (tocca(r, strato[38].r)) { const bool sola = k.d && k.d->sola; una(0, I_SETTIMANA, sizeof I_SETTIMANA, iconaX(sola), y, qui == 0); if (!sola) una(1, I_CASA, sizeof I_CASA, iconaX(1), y, qui == 1); if (radio) una(6, I_RADIO, sizeof I_RADIO, iconaX(2), y, qui == 2); else una(2, I_MUSICA, sizeof I_MUSICA, iconaX(2), y, qui == 2); una(3, I_ALTRO, sizeof I_ALTRO, iconaX(3), y, qui == 3); }
+  if (tocca(r, strato[7].r)) { if (!k.muto && k.volume) una(4, I_VOCE, sizeof I_VOCE, cassaX(s), 0, false); else una(5, I_MUTA, sizeof I_MUTA, cassaX(s), 0, false); }
 }
 
 void Terrazza::strati(Tela &c, const Riq &r) {
@@ -165,6 +166,11 @@ void Terrazza::strati(Tela &c, const Riq &r) {
   if (tocca(r, strato[2].r)) appeso(c);
   if (strato[3].firma == 3) retto(c, 0, 150, 480, 28, 0xFFF6D8);
   barra(c, r);
+  if (tocca(r, strato[59].r)) {                      // il pulsantone
+    const bool giu = k.pulsGiu, sola = k.d && k.d->sola; c.salva(); c.sposta(PULS_X, PULS_Y + (giu ? 3 : 0)); c.pezzo(chiaveDa(firma({66, giu, sola})), PULS_R * 2 + 14, PULS_R * 2 + 14, [&] {
+      Via &p = c.altra(); p.vuota(1); p.ellisse(0, 0, PULS_R, PULS_R); conOmbra(c, p, giu ? mix(ROSSO, INK, .25f) : ROSSO, giu ? 1 : 4); if (sola) icona24(c, I_VOCE, sizeof I_VOCE, 2.3f, 0xFFFFFF); else icona24(c, I_PARLAGLI, sizeof I_PARLAGLI, 2.3f, 0xFFFFFF);
+    }); c.torna();
+  }
   if (tocca(r, strato[57].r)) festa(c);
   sotto(c, r); if (tocca(r, strato[58].r)) aereo(c); panni(c, r); if (tocca(r, rOra)) cifre(c);
   pagine(c, r);

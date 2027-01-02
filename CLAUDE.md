@@ -23,6 +23,8 @@ README in due lingue (`README.md` inglese, `README.it.md` italiano).
   Con `past_days` l'indice 0 di `daily` NON è oggi: usare `meteo.oggi_i` / `self._giorni()`.
 - `scheda.py` — la scheda da 3,5" col dito (`display: board`): collegamento, stato, comandi; `protocollo.py` è lo stesso
   del simulatore. Le funzioni async stanno nel loop di AppDaemon e non chiamano mai HA.
+- `domande.py` — le domande sulla casa: letture da file (`casa_file.py`), chi ragiona (`claude_code.py` e `servizi/indagini` sul PC, `indagine.py`
+  con l'API di riserva), memoria della casa (`appunti.py`). Solo lettura; si passa da `_chat_reply`, mai dal loop di AppDaemon.
 - `avvisi.py` — gli avvisi di casa della scheda (gas, acqua, cancello aperto): regole e testi, nessuna chiamata a HA.
 - `pagine.py` (3.7) — il cubo a pagine (`character: pagine`): stile Inter, nove pagine 240×200, calcoli puri
   (orari, conti, luna, avvisi). In `coinquilino.py` i metodi `_pg_*`; niente chiacchiere in questa modalità.

@@ -1,18 +1,26 @@
-"""Il cervello finto: fa la parte della app. Niente Home Assistant, Telegram, cubo o Claude.
+"""Il cervello finto: fa la parte della app. Niente Home Assistant, Telegram o cubo.
+
+Claude c'e' solo per le indagini, e solo se servi.py riceve una chiave: senza, non esce niente.
 
 Tiene lo stato completo (uno solo, sempre rimandabile da capo) e decide cosa dire. Dati inventati.
 """
 import colorsys
 import json
 import math
+import os
+import re
 import threading
 import time
 from datetime import date
 
 from casa_vantage import ZONE, CasaVantage
 from casona import Casona
+from claude_code import ConRiserva, IndagineClaudeCode
+from guasti import CASI, CasaGuasta
+from indagine import Indagine, NonRiuscita
+from mente import comando
 from PIL import Image, ImageDraw, ImageFilter
-from protocollo import Pezzo
+from protocollo import Pezzo, logo_radio
 
 SCELTE = {
     "eta": ("ragazzo", "bimbo"),
@@ -21,7 +29,10 @@ SCELTE = {
     "festa": ("", "natale", "compleanno", "halloween"),
     "casa": ("piccola", "400", "800", "vantage"),
 }
-SI_NO = ("voce", "suona", "notte_auto")
+# una scheda con solo internet: niente casa dietro (firmware/freenove/src/alessio/sola.cpp)
+SOLA = {"sola": True, "persone": [], "stanze": [], "piani": None, "guasti": [], "fuori": [], "foto": None,
+        "musica": {"suona": False, "titolo": "", "artista": "", "durata": 1, "volume": 0}}
+SI_NO = ("voce", "suona", "notte_auto", "sola")
 FRASI = {
     "ragazzo": {
         "breve": "Oggi prendi l'ombrello: alle quattro piove.",
@@ -71,6 +82,17 @@ def foto_finta(largo=300, alto=214, tinta=.55):
     return img.filter(ImageFilter.GaussianBlur(.8))
 
 
+def leggi_loghi(radio, cartella):
+    """I loghi veri non stanno nel progetto: si leggono da una cartella, col nome della radio (virginradio.png)."""
+    fuori = {}
+    for i, r in enumerate(radio):
+        f = os.path.join(cartella, r["nome"].lower().replace(" ", "") + ".png")
+        if os.path.exists(f):
+            with Image.open(f) as img:
+                fuori[f"logo{i}"] = Pezzo(logo_radio(img), f"logo{i}")
+    return fuori
+
+
 def copertina_finta(lato=132, tinta=.95):
     img = Image.new("RGB", (lato, lato), tuple(int(c * 255) for c in colorsys.hsv_to_rgb(tinta, .7, .45)))
     d = ImageDraw.Draw(img)
@@ -89,6 +111,13 @@ def ore_finte(cielo, gradi):
 
 
 NON_CAPITO = "Non ho capito le parole. Me lo ripeti?"
+# "perche' la luce non si accende", "controlla il log": qui non basta leggere uno stato
+DA_INDAGARE = re.compile(r"\bperch[eéè]'?(?!\w)|\bcome mai\b|\bcontroll[ai]|\bindag|\bil log\b"
+                         r"|\banalizz|\b(?:ci sono|qualche|c'è (?:un|qualche)) problem|\bnon funziona", re.I)
+ORDINE = re.compile(r"^\W*(?:alessio\W+)?(?:per favore\W+)?(?:mi )?"
+                    r"(?:accend|spegn|apr|chiud|alz|abbass|mett|riavvi)", re.I)
+NIENTE_CHIAVE = "Per indagare mi serve la chiave di Claude, e qui non c'è."
+RIPRENDE = 600                                           # secondi: una domanda dopo continua la stessa indagine
 SENTITO = "Ti ho sentito bene, ma nel simulatore non so ancora capire le parole."
 
 
@@ -105,6 +134,8 @@ class Cervello:
         self.parla, self.manda_suono, self._turno = parla, manda_suono, 0
         self.manda, self.manda_pezzo, self.ritardo = manda, manda_pezzo, ritardo
         self.lucchetto = threading.RLock()
+        self.radio = [{"nome": "Virgin Radio", "url": "http://icy.unitedradio.it/Virgin.mp3"},
+                      {"nome": "Radio24", "url": "http://shoutcast.radio24.it:8000/;"}]
         self.registro = []                               # cosa ha fatto la scheda: si vede nella pagina
         self._foto = 0
         self._brano = 0
@@ -121,10 +152,39 @@ class Cervello:
                        ["Camera", 18.2, False], ["Bagno", 20.0, False], ["Ingresso", 17.6, True]]
         self.casona = None                               # la casa grande: {"casa": "400"} o "800" oggetti
         self.lettura = None                              # l'ultima lettura mirata, per il riquadro della pagina
+        # chiedi(richiesta) porta una domanda a Claude: lo mette servi.py se c'e' una chiave
+        self.chiedi, self.caso, self.indagine, self.esito = None, None, None, None
+        self.claude_code = False                         # servi.py --claude-code: prima lui, chiedi e' la riserva
+        self.appunti = None                              # servi.py --appunti: quello che chi abita qui gli ha detto
+        self.file = None                                 # servi.py --ricorda
+        self.vera, self.usa_vera = None, False           # servi.py --casa-vera: le sue letture, e se usarle
+        self._indaga_ora, self._finita = False, 0.
         self.ricordi, self.meno, self.fatti = [], {}, set()
         self.avviso, self.aperto = None, False           # il cartello urgente; il cancello rimasto aperto
         self.s = {"eta": "ragazzo", "umore": "allegro", "cielo": "pioggia", "festa": "", "voce": False,
-                  "suona": False, "notte_auto": True, "ora": None, "casa": "piccola"}
+                  "suona": False, "sola": False, "notte_auto": True, "ora": None, "casa": "piccola"}
+
+    # ---------------------------------------------------------------- le scelte, da un riavvio all'altro
+    def riprendi(self, file):
+        """Rimette voce, eta' e casa com'erano, e da qui in poi le segna: come l'interruttore in Home Assistant."""
+        try:
+            with open(file, encoding="utf-8") as f:
+                prima = dict(json.load(f))
+        except (OSError, ValueError, TypeError):
+            prima = {}
+        for nome in ("eta", "casa", "voce", "vera"):     # la casa prima di vera: cambiarla la spegne
+            if nome in prima:
+                self.comando(nome, prima[nome])
+        self.file = file
+
+    def _segna(self):
+        if self.file:
+            s = self.s
+            try:
+                with open(self.file, "w", encoding="utf-8") as f:
+                    json.dump({"eta": s["eta"], "casa": s["casa"], "voce": s["voce"], "vera": self.usa_vera}, f)
+            except OSError:
+                pass                                     # si perde solo il ricordo: la scheda va avanti
 
     # ---------------------------------------------------------------- lo stato completo
     def stato(self):
@@ -149,7 +209,10 @@ class Cervello:
                 "fuori": ["Cancello da chiudere"] if self.aperto else [], "avviso": self.avviso,
                 "musica": {**self._musica(), "copertina": self.pezzi["copertina"].id},
                 "foto": self.pezzi["foto"].id,
+                "radio": [{**r, "logo": p.id if (p := self.pezzi.get(f"logo{i}")) else None}
+                          for i, r in enumerate(self.radio)],
                 "bottiglia": self.bottiglia, "domanda": self.attesa, "frase": self.frase, "pensa": self.pensa,
+                **(SOLA if s["sola"] else {}),
             }
 
     def aggiorna(self):
@@ -188,14 +251,26 @@ class Cervello:
         """Quello che nella casa vera arriverebbe da solo: meteo, umore, frasi. False = non valido."""
         F = FRASI[self.s["eta"]]
         with self.lucchetto:
-            if nome in SCELTE and valore in SCELTE[nome]:
+            if nome == "vera":
+                if not self.vera or not isinstance(valore, bool):
+                    return False
+                self.usa_vera, self.indagine, self.esito = valore, None, None
+            elif nome in SCELTE and valore in SCELTE[nome]:
                 self.s[nome] = valore
                 if nome == "eta":
                     self.frase = self.attesa = None
                 elif nome == "casa":
                     self.casona = (None if valore == "piccola" else CasaVantage() if valore == "vantage"
                                    else Casona(int(valore)))
-                    self.lettura = None
+                    self.lettura = self.caso = self.indagine = self.esito = None
+                    self.usa_vera = False
+            elif nome == "caso" and (valore is None or valore in CASI):       # un guasto messo apposta
+                if not isinstance(self.casona, CasaVantage):
+                    return False
+                self.casona, self.caso = CasaVantage(), valore
+                self.fonte = CasaGuasta(valore, self.casona)
+                self.indagine = self.esito = self.lettura = None
+                self.usa_vera = False
             elif nome in ("guasto", "zone") or nome == "suona" and isinstance(self.casona, CasaVantage):
                 if not isinstance(self.casona, CasaVantage):
                     return False                                      # solo la casa a tre livelli
@@ -234,6 +309,7 @@ class Cervello:
                 return True
             else:
                 return False
+            self._segna()
         self.aggiorna()
         return True
 
@@ -260,8 +336,10 @@ class Cervello:
         """Il riquadro "Cosa riceve Claude" della pagina. Non va alla scheda."""
         with self.lucchetto:
             c = self.casona
-            return {"casa": self.s["casa"], "capito": self.capito} if not c else {
-                "casa": self.s["casa"], "capito": self.capito,
+            sempre = {"casa": self.s["casa"], "capito": self.capito, "caso": self.caso, "esito": self.esito,
+                      "vera": self.usa_vera if self.vera else None}
+            return sempre if not c else {
+                **sempre,
                 "numeri": c.numeri(), "oggi": c.come_oggi(), "riassunto": c.riassunto(),
                 "lettura": self.lettura, "stato": len(json.dumps(self.stato(), ensure_ascii=False).encode())}
 
@@ -307,6 +385,54 @@ class Cervello:
             self.attesa = {"id": self._nuovo(), "testo": F["tema"], "tema": f["tema"]}
             self.aggiorna()
 
+    def _memoria(self, che, testo):
+        """«Ricordati che...» e «dimentica...»: lo scrive il programma, con le parole di chi parla."""
+        if che == "ricorda":
+            self.di("Me lo sono segnato." if self.appunti.ricorda(testo) else "Questo lo sapevo già.")
+        else:
+            r = self.appunti.dimentica(testo)
+            self.di("Va bene, l'ho tolto dagli appunti." if isinstance(r, str) else
+                    f"Ne ho {r} che somigliano. Dimmelo più preciso." if r else "Non ce l'ho tra gli appunti.")
+        self.indagine = None                             # la prossima domanda parte dagli appunti nuovi
+
+    def _indaga(self, domanda):
+        """Una domanda da capire leggendo la casa finta: dura mezzo minuto, e intanto la scheda resta viva."""
+        if not self.chiedi and not self.claude_code:
+            return self.di(NIENTE_CHIAVE)
+        self.pensa = True                                # "Ci penso", finche' non c'e' la risposta
+        self.aggiorna()
+        if self._indaga_ora:                             # una alla volta: questa si lascia cadere
+            return
+        if not self.indagine or time.monotonic() - self._finita > RIPRENDE:
+            if not self.caso and not self.usa_vera:      # nessun guasto scelto: la casa com'e' adesso
+                self.fonte = CasaGuasta(None, self.casona)
+            casa, vera = (None, self.vera) if self.usa_vera else (self.fonte, None)
+            self.indagine = self.chiedi and Indagine(casa, self.chiedi, appunti=self.appunti, strumenti=vera)
+            if self.claude_code:
+                prima = IndagineClaudeCode(casa, appunti=self.appunti, strumenti=vera)
+                self.indagine = ConRiserva(prima, self.indagine)
+        self._indaga_ora, i = True, self.indagine
+        da_chiudere = self.vera if self.usa_vera else None
+
+        def lavora():
+            try:
+                e = i.chiedi(domanda)
+            except NonRiuscita as x:
+                e = {"breve": "Non sono riuscito a capirlo.", "resoconto": str(x), "letture": [], "giri": 0,
+                     "costo": i.costo, "secondi": 0}
+            except Exception as x:                       # un errore nostro: si dice, e la scheda non resta appesa
+                e = {"breve": "Mi sono inceppato mentre guardavo.", "resoconto": type(x).__name__, "letture": [],
+                     "giri": 0, "costo": i.costo, "secondi": 0}
+            if da_chiudere:
+                da_chiudere.chiudi()                     # si riapre da sola alla prossima domanda
+            with self.lucchetto:
+                self._indaga_ora, self._finita = False, time.monotonic()
+                if i is not self.indagine:               # intanto la casa e' cambiata: non vale piu'
+                    return
+                self.esito = {"domanda": domanda, **e}
+            self.di(e["breve"])
+        threading.Thread(target=lavora, daemon=True).start()
+
     def ascoltato(self, pcm):
         """Il microfono della scheda. La voce resta qui in memoria, l'ultima sola: mai su disco, mai in rete."""
         with self.lucchetto:
@@ -349,6 +475,7 @@ class Cervello:
                 k.start()
             elif t == "voce":                                         # nella casa vera: l'interruttore della voce
                 self.s["voce"] = m["accesa"]
+                self._segna()
                 self.aggiorna()
             elif t == "volume":
                 if isinstance(self.casona, CasaVantage):
@@ -364,11 +491,20 @@ class Cervello:
                         self.meno[tema] = self.meno.get(tema, 0) + 1
                     self.di(F[("meno" if m["si"] else "ancora") if tema else "si" if m["si"] else "no"])
             elif t == "testo":
-                if m["testo"].strip():
+                if self.appunti and (c := comando(m["testo"])) and c[0] in ("ricorda", "dimentica"):
+                    self._memoria(*c)
+                elif self.usa_vera and m["testo"].strip():            # mai una risposta finta su una casa vera
+                    if ORDINE.search(m["testo"]):
+                        self.di("La casa vera posso solo leggerla.")
+                    else:
+                        self._indaga(m["testo"].strip())
+                elif isinstance(self.casona, CasaVantage) and DA_INDAGARE.search(m["testo"]):
+                    self._indaga(m["testo"].strip())
+                elif m["testo"].strip():
                     self.pensa = True
                     self.aggiorna()
-                    comando = any(p in m["testo"].lower() for p in ("accendi", "spegni"))
-                    frase, casa = F["accendi" if comando else "risposta"], self.casona and not comando
+                    ordine = any(p in m["testo"].lower() for p in ("accendi", "spegni"))
+                    frase, casa = F["accendi" if ordine else "risposta"], self.casona and not ordine
                     if casa and (r := self.casona.rispondi(m["testo"])):
                         frase, self.lettura = r
                     k = threading.Timer(self.ritardo, self.di, [frase])

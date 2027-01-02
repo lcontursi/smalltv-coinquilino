@@ -4,13 +4,13 @@ const MINUTI = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 45, 60, 9
 const COLORI = ['#26315A', '#D8432F', '#2E8B6A'], MAX_PUNTI = 1500, MAX_TRATTI = 200;
 const PASSO_ORA = 29, MAX_ORE = 12;                          // pixel per ogni ora, trascinando il sole
 const finestra = (i, n = 6) => n < 5 ? [170 + i % 2 * 150, 26 + (i / 2 | 0) * 95, 142, 87] : [170 + i % 2 * 150, 26 + (i / 2 | 0) * 62, 142, 56];      // con quattro stanze o meno sono piu' alte
-const SERA = { da: 1260, a: 420, max: 50 };                   // la sera il volume della voce non va oltre
 /* Le icone sul pavimento: l'ora (torna a riposo), quattro pagine e la voce. A riposo compaiono al primo tocco. */
-const BARRA = ['settimana', 'casa', 'musica', 'altro', 'tempi', 'foto', 'impostazioni'], ICONE = ['settimana', 'casa', 'musica', 'altro', 'voce'], ICONA_X = i => 266 + i * 47, BARRA_Y = 258, BARRA_VA = 6;
-const attiva = s => ['foto', 'tempi', 'impostazioni'].includes(s) ? 'altro' : s;
+const BARRA = ['settimana', 'casa', 'musica', 'altro', 'tempi', 'foto', 'impostazioni', 'wifi', 'radio'], ICONE = ['settimana', 'casa', 'musica', 'altro', 'voce'], ICONA_X = i => 266 + i * 47, BARRA_Y = 258, BARRA_VA = 6;
+const attiva = (s, S) => ['foto', 'tempi', 'impostazioni', 'wifi'].includes(s) || s === 'musica' && S.radio ? 'altro' : s;
 const ETA = ['ragazzo', 'bimbo'], LUCE_MIN = { luceG: 20, luceN: 10 };                   // mai buio del tutto: la pagina per rialzarla si deve vedere
 const SENZA_CASSA = ['disegno', 'spedire'], cassaX = s => s === 'riposo' || s === 'notte' || BARRA.includes(s) ? ICONA_X(4) : 160;      // l'altoparlante: ultimo della fila, o accanto all'ora dove la fila non c'e'
 const SEGNO_A = [444, 38];                                    // il «!» di un avviso gia' visto che dura ancora
+const PULSANTE = [428, 114, 40];                             // il pulsantone: centro e raggio, nel cielo a destra dell'ora
 const DISEGNO = { x: 160, y: 15, w: 312, h: 222 };
 /* La casa a pagine, dal basso in alto. Senza `piani`: una pagina sola, sei stanze. Con i piani: prima il riassunto,
    poi un piano alla volta; oltre sei stanze il piano si divide in parti uguali. */
@@ -28,11 +28,11 @@ const Gesti = {
   /* che cosa c'e' sotto il dito */
   cosa(p) {
     const S = this.S, s = S.scena, vicino = (x, y, r) => Math.hypot(p.x - x, p.y - y) < r;
-    if (this.scena.segnoA(S) && vicino(...SEGNO_A, 34)) return 'avviso'; if (s !== 'notte' && S.ciuccio && vicino(S.ciuccio.x, S.ciuccio.y, 40)) return 'ciuccio'; if (!SENZA_CASSA.includes(s) && p.y > BARRA_Y && Math.abs(p.x - cassaX(s)) < (cassaX(s) > 200 ? 24 : 34)) return 'cassa'; if (s === 'notte') return 'notte';
+    if (this.scena.segnoA(S) && vicino(...SEGNO_A, 34)) return 'avviso'; if (S.pulsante && s === 'riposo' && vicino(PULSANTE[0], PULSANTE[1], PULSANTE[2] + 6)) return 'pulsante'; if (s !== 'notte' && S.ciuccio && vicino(S.ciuccio.x, S.ciuccio.y, 40)) return 'ciuccio'; if (!SENZA_CASSA.includes(s) && p.y > BARRA_Y && Math.abs(p.x - cassaX(s)) < (cassaX(s) > 200 ? 24 : 34)) return 'cassa'; if (s === 'notte') return 'notte';
     if (S.premuto) return 'tasto'; if (s === 'suona') return 'suona'; if (s === 'bottiglia') return 'lettera'; if (s === 'spedire' && p.x > 160 && p.y < 172) return 'ritorna'; if (s === 'carica' && p.x > 160 && p.y < 172) return 'minuti';
-    if (s === 'parla') { if (!S.locale && dentro([410, 256, 64, 62], p)) return 'puntina'; if (p.x > 154 && p.y < 244) return 'foglio'; }
+    if (s === 'parla') { if (!S.locale && !S.sola && dentro([410, 256, 64, 62], p)) return 'puntina'; if (p.x > 154 && p.y < 244) return 'foglio'; }
     if (!PAGINE.includes(s)) return this.suAlessio(p) ? 'alessio' : 'niente';
-    if (this.barraSu() && p.y > BARRA_Y) { const i = Math.round((p.x - ICONA_X(0)) / 47); if (i >= 0 && i < 4 && p.x > 242) return 'vai:' + ICONE[i]; }
+    if (this.barraSu() && p.y > BARRA_Y) { const i = Math.round((p.x - ICONA_X(0)) / 47); if (i >= (S.sola ? 1 : 0) && i < 4 && p.x > 242) return 'vai:' + (S.sola && i === 1 ? 'settimana' : i === 2 && S.radio ? 'radio' : ICONE[i]); }
     if (this.suOra(p)) return 'vai:riposo';
     if (S.timer && dentro(s === 'riposo' ? [16, 270, 120, 50] : [6, 276, 112, 44], p)) return 'timer';
     if (s === 'disegno' && dentro([DISEGNO.x, DISEGNO.y, DISEGNO.w, DISEGNO.h], p)) return 'carta';
@@ -42,13 +42,14 @@ const Gesti = {
     if (this.suAlessio(p)) return 'alessio';
     if (s === 'riposo') return p.x < 166 && p.y < 136 ? 'cielo' : p.y < 150 ? 'aria' : p.y < 268 && p.x > this.scena.sinistra - 8 ? 'cifre' : 'niente';
     if (s === 'casa') { if (S.casaP.length > 1 && p.x > 160 && p.y >= 210 && p.y < 252) return p.x < 236 ? 'piano-1' : p.x > 396 ? 'piano1' : 'piano0'; const i = this.finestre().findIndex((_, k) => dentro(finestra(k, S.casaP.length > 1 ? this.finestre().length : 6), p)); return i < 0 ? p.x > 160 && p.y < 252 ? 'piano0' : 'niente' : 'finestra' + i; }
+    if (s === 'radio' && S.radios.length > 1 && p.x > 162 && p.y < 134) return 'canale';
     if (s === 'musica' && S.musica.altre && p.x > 168 && p.y >= 166 && p.y < 246) return 'altra';
     if (s === 'musica' && p.y > 14 && p.y < 158) return p.x > 306 && p.x < 388 ? 'disco' : p.x > 168 && p.x <= 306 ? 'copertina' : 'niente';
     return 'niente';
   },
   giu(x, y) {
     const S = this.S, p = S.dito = { x, y, giu: true }; S.premuto = this.tasti().find(k => dentro(TASTI[k], p)) || '';
-    const g = this.gesto = { x, y, px: x, py: y, t: S.t, strada: 0, modo: '', cosa: this.cosa(p) }; g.su = g.cosa === 'alessio' || g.cosa === 'ciuccio' && !S.ciuccio; if (g.cosa !== 'tasto') S.premuto = ''; if (S.scena === 'riposo') S.barraFino = S.t + BARRA_VA;
+    const g = this.gesto = { x, y, px: x, py: y, t: S.t, strada: 0, modo: '', cosa: this.cosa(p) }; g.su = g.cosa === 'alessio' || g.cosa === 'ciuccio' && !S.ciuccio; if (g.cosa !== 'tasto') S.premuto = ''; S.pulsGiu = g.cosa === 'pulsante'; if (S.scena === 'riposo' && !S.pulsGiu) S.barraFino = S.t + BARRA_VA;
     if (g.cosa === 'ciuccio' && S.ciuccio) { g.modo = 'ciuccio'; S.ciuccio = { x, y, mano: true, da: S.t, v: 0 }; }
     if (g.cosa === 'carta') { g.modo = 'disegna'; if (S.dis.tratti.length < MAX_TRATTI && S.dis.n < MAX_PUNTI) { S.dis.tratti.push([S.dis.col, ...this.sulFoglio(p)]); S.dis.n++; } }
   },
@@ -64,7 +65,7 @@ const Gesti = {
     else if (g.modo === 'carica') { S.carica.i = clamp(g.i0 + Math.round((dy - g.dy0) / 12), 0, MINUTI.length - 1); S.carica.t = S.t; }
     else if (g.modo === 'disco') { const a = Math.atan2(y - 88, x - 318), da = Math.atan2(Math.sin(a - g.a), Math.cos(a - g.a)); g.a = a; S.giro += da; S.brano = clamp(S.brano + da / TAU * 20, 0, S.musica.durata); }
     else if (g.modo === 'volume') S.vol = { v: Math.round(clamp(g.v0 - dy / 1.4, 0, 100)), t: S.t };
-    else if (g.modo === 'cassa') { S.volV = clamp(Math.round(g.v0 + (ax > ay ? dx : -dy) / 1.4), 0, this.tetto()); S.volVt = S.t; }      // in su o a destra alza, in giu' o a sinistra abbassa
+    else if (g.modo === 'cassa') { S.muto = false; S.volV = clamp(Math.round(g.v0 + (ax > ay ? dx : -dy) / 1.4), 0, 100); S.volVt = S.t; }      // in su o a destra alza, in giu' o a sinistra abbassa
     else if (g.modo === 'ciuccio') { S.ciuccio.x = x; S.ciuccio.y = y; }
     else if (g.modo === 'disegna') { const [a, b] = this.sulFoglio(d), t = S.dis.tratti[S.dis.tratti.length - 1]; if (t && S.dis.n < MAX_PUNTI && Math.hypot(a - t[t.length - 2], b - t[t.length - 1]) > 3) { t.push(a, b); S.dis.n++; } }
     g.px = x; g.py = y;
@@ -73,7 +74,7 @@ const Gesti = {
   inizia(cosa, dx, dy, ax, ay) {
     const S = this.S, g = this.gesto; g.su = false;
     if (S.scena === 'casa' && ay > ax && /^(finestra|piano)/.test(cosa) && S.casaP.length > 1) return 'piano';
-    if (cosa === 'cassa') { g.v0 = Math.min(S.volV, this.tetto()); return 'cassa'; }
+    if (cosa === 'cassa') { g.v0 = S.volV; return 'cassa'; }
     if (cosa === 'cielo' && ax > ay && this.previsioni()) { g.ore0 = S.ant ? S.ant.ore : 0; return 'sole'; }
     if (cosa === 'cifre' && dy > ax) { S.carica = { i: 4, t: S.t }; g.i0 = 4; g.dy0 = dy; return 'carica'; }
     if (cosa === 'minuti' && S.carica && !S.carica.corre) { g.i0 = S.carica.i; g.dy0 = dy; return 'carica'; }
@@ -82,7 +83,7 @@ const Gesti = {
     if (cosa === 'foglio' && ay > ax) return 'foglio';
     if (cosa === 'disco') { g.a = Math.atan2(g.y - 88, g.x - 318); return 'disco'; }
     if (cosa === 'copertina' && ay > ax) { g.v0 = S.vol ? S.vol.v : S.musica.volume || 0; return 'volume'; }
-    return cosa === 'tasto' ? 'fermo' : 'scorri';
+    return cosa === 'tasto' || cosa === 'pulsante' ? 'fermo' : 'scorri';
   },
   /* sullo stesso posto e' una carezza, o il solletico se fai in fretta; tirandolo via lo prendi in mano */
   strofina(g, x, y, dx, dy) {
@@ -91,8 +92,8 @@ const Gesti = {
     if (g.strada < 50) return; const v = (g.strada - 14) / Math.max(.05, S.t - g.t); if (v > 230) { S.solletico = S.t + .5; S.carezza = -1; } else if (S.t > S.solletico) S.carezza = S.t + .9;
   },
   alza() {
-    const S = this.S, g = this.gesto, d = S.dito, k = S.premuto; d.giu = false; S.premuto = ''; this.gesto = null; if (!g) return; this.usa();
-    if (S.preso) { S.preso = null; S.caduta = S.t; } if (g.fatto) return;
+    const S = this.S, g = this.gesto, d = S.dito, k = S.premuto; d.giu = S.pulsGiu = false; S.premuto = ''; this.gesto = null; if (!g) return; this.usa();
+    if (S.preso) { S.preso = null; S.caduta = S.t; } if (g.fatto || g.cosa === 'pulsante') return;      // del pulsantone si occupa tastoBordo
     const dx = d.x - g.x, dy = d.y - g.y;
     switch (g.modo) {
       case 'sole': S.ant.giu = false; S.ant.fino = S.t + 1.8; return;
@@ -108,7 +109,7 @@ const Gesti = {
     }
   },
   scorri(v) {
-    const S = this.S, s = S.scena, n = PAGINE.length - 2; if (PAGINE.includes(s)) this.apri(PAGINE.indexOf(s) >= n ? 'altro' : PAGINE[(PAGINE.indexOf(s) + v + n) % n]);
+    const S = this.S, s = S.scena, f = this.fila(), n = f.length; if (s === 'tempi' || s === 'impostazioni' || s === 'wifi') this.apri('altro'); else if (PAGINE.includes(s)) { let i = f.indexOf(s); if (i < 0) i = v > 0 ? 3 : 4; this.apri(f[(i + v + n) % n]); }
     else if (s === 'parla') { if (v > 0) this.avantiPagina(); else if (S.pag) { S.pag--; S.tp = S.t; } }
   },
   tocca(g, d, k) {
@@ -116,8 +117,9 @@ const Gesti = {
     if (g.cosa.startsWith('vai:')) return this.apri(g.cosa.slice(4));
     switch (g.cosa) {
       case 'cassa': return this.cassa();
+      case 'canale': S.canale = (S.canale + 1) % S.radios.length; S.radio = S.radios[S.canale]; if (this.radioVa()) { S.rs = 'collego'; S.rsDa = S.t; } this.tieni(); return;
       case 'avviso': S.apriA = true; return;
-      case 'notte': S.luceFino = S.t + 6; return;
+      case 'notte': if (S.radio && (this.radioVa() || S.t < S.luceFino)) { S.luceFino = -1; return this.apri('radio'); } S.luceFino = S.t + 6; return;
       case 'foglio': return this.avantiPagina();
       case 'puntina': return this.puntina();
       case 'suona': S.scade = -1; return;
@@ -132,21 +134,36 @@ const Gesti = {
       default: if (S.scena === 'ascolta') S.ascoltaFino = -1;
     }
   },
-  annulla() { const S = this.S; S.dito.giu = false; S.premuto = ''; S.tira = S.tiraP = 0; if (S.preso) { S.preso = null; S.caduta = S.t; } if (S.ant) { S.ant.giu = false; S.ant.fino = S.t; } if (S.ciuccio) S.ciuccio.mano = false; this.gesto = null; },
+  annulla() { const S = this.S; S.dito.giu = S.pulsGiu = false; S.premuto = ''; S.tira = S.tiraP = 0; if (S.preso) { S.preso = null; S.caduta = S.t; } if (S.ant) { S.ant.giu = false; S.ant.fino = S.t; } if (S.ciuccio) S.ciuccio.mano = false; this.gesto = null; },
   dritta(testo, x, y) { this.S.dritta = { testo, x, y, t: this.S.t }; },
   /* ---- le cose da dire alla app: se la rete manca si dicono appena torna */
   dici(m) { if (!this.rete.manda(m)) this.coda = [...this.coda, m].slice(-20); },
   /* ---- la voce: spegnere vale subito e si ricorda anche senza rete; accendere vale quando la app conferma */
-  tetto() { const m = this.S.minuti; return m >= SERA.da || m < SERA.a ? SERA.max : 100; },
   parlaForte() { return this.S.voce && this.S.voluta !== false; },
-  cassa() {
+  cassa() { const S = this.S; if (!S.volV) { S.volV = 40; S.muto = false; } else S.muto = !S.muto; this.tieni(); },      // il muto: tutta la scheda, subito, anche senza rete
+  /* ---- il tasto BOOT: breve = silenzio e poi di nuovo audio (se suona solo il timer ferma quello), tenuto = parlagli. Lasciandolo, la scheda vera manda; qui si scrive */
+  tastoBreve() {
+    const S = this.S; if (S.scena === 'ascolta') { S.ascoltaFino = -1; return; } if (S.t < S.scade) { S.scade = -1; if (!this.radioVa()) return; }
+    this.cassa(); this.dritta(S.muto ? 'Muto' : 'Audio acceso', 316, 292);
+  },
+  tastoBordo(giu) {
+    const S = this.S, b = this.boot ||= { era: false, fatto: true, da: 0 }; if (giu && !b.era) { b.da = S.t; b.fatto = false; }
+    if (giu && !b.fatto && S.scena !== 'ascolta' && !S.sola && S.t - b.da > .4) { b.fatto = true; if (['riposo', 'notte', 'parla', ...PAGINE].includes(S.scena)) this.ascolta(); }
+    if (!giu && b.era) { if (!b.fatto) this.tastoBreve(); b.fatto = true; }
+    b.era = giu;
+  },
+  cambiaVoce() {
     const S = this.S; if (this.parlaForte()) S.voluta = false; else if (S.staccata) return this.scusa(); else S.voluta = true;
     S.chiesta = S.t; this.tieni(); this.rete.manda({ t: 'voce', accesa: S.voluta });
   },
+  /* ---- la radio: la suona la scheda da sola. Quando c'e', ha lei l'icona, e la pagina della musica c'e' solo mentre suona la casa */
+  radioVa() { return ['collego', 'suona'].includes(this.S.rs); },
+  fila() { const S = this.S; if (S.sola) return ['riposo', 'settimana', 'radio', 'altro', 'disegno']; return ['riposo', 'settimana', 'casa', ...(S.radio ? ['radio'] : []), ...(!S.radio || S.musica.suona ? ['musica'] : []), 'altro', 'foto', 'disegno']; },
+  suonaRadio() { const S = this.S; S.rs = this.radioVa() ? 'ferma' : 'collego'; if (S.rs === 'collego' && S.muto) { S.muto = false; this.tieni(); } S.rsDa = S.t; },
   /* ---- impostazioni: a passi di dieci, sulla scheda, anche senza rete. La luce di notte si fa vedere per un attimo */
   regola(k, v) {
-    const S = this.S, max = k === 'volV' ? this.tetto() : 100, da = k === 'volV' ? Math.min(S.volV, max) : S[k]; if (v > 0 && da >= max) { if (max < 100) this.dritta(`La sera al massimo ${max}`, 316, 262); } else S[k] = clamp(v > 0 ? Math.floor(da / 10) * 10 + 10 : Math.ceil(da / 10) * 10 - 10, LUCE_MIN[k] || 0, max);
-    S.provaN = k === 'luceN' ? S.t + 2.5 : -9; this.tieni();
+    const S = this.S, da = S[k]; S[k] = clamp(v > 0 ? Math.floor(da / 10) * 10 + 10 : Math.ceil(da / 10) * 10 - 10, LUCE_MIN[k] || 0, 100);
+    if (k === 'volV') S.muto = false; S.provaN = k === 'luceN' ? S.t + 2.5 : -9; this.tieni();
   },
   /* ragazzino o bambino: cambia solo il disegno; null = come dice la app */
   aspetto(e) { const S = this.S; S.aspetto = e; S.eta = e || S.etaA; this.tieni(); },

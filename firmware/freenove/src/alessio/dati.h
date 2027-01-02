@@ -15,7 +15,9 @@ struct Dati {
   uint32_t avviso = 0; bool avvisoVisto = false; std::vector<Testo> righeA; int pxA = 36; String doveA; uint32_t firmaA = 1;      // gas, acqua...: 0 = niente
   uint32_t domanda = 0; std::vector<Testo> righeD;
   uint32_t bottiglia = 0; String da, testoB; Tratti trattiB;
-  bool pensa = false;
+  std::vector<std::pair<String, String>> radio;      // nome e indirizzo; vuoto = non c'e'
+  uint32_t logo[4] = {};                             // i loro loghi; 0 = si scrive il nome
+  bool pensa = false, sola = false;                  // sola: niente casa dietro, solo internet
 };
 struct cJSON;
 void datiLeggi(Dati &d, const cJSON *j);

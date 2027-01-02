@@ -16,7 +16,7 @@ Il codice che lo parla: `apps/coinquilino/protocollo.py` (lo stesso per app e si
 | `t` | Campi | Note |
 |---|---|---|
 | `stato` | tutto quello che c'è da mostrare | sempre completo, mai a differenze: basta l'ultimo |
-| `pezzo` | `id`, `uso` (`foto`, `copertina`), `largo`, `alto`, `formato`, `byte` | annuncia i blocchi che seguono |
+| `pezzo` | `id`, `uso` (`foto`, `copertina`, `logo0`–`logo3`), `largo`, `alto`, `formato`, `byte` | annuncia i blocchi che seguono |
 | `aereo` | `da`, `a` | passa e basta: se la rete manca, o si guarda un'altra pagina, si perde. Massimo 24 lettere per nome; se ne manca uno non passa |
 | `suono` | `frase`, `byte` | annuncia la voce di quella frase, a blocchi di tipo 2 |
 | `vivo` | | ogni 5 secondi |
@@ -25,7 +25,7 @@ Il codice che lo parla: `apps/coinquilino/protocollo.py` (lo stesso per app e si
 Campi di `stato`: `ora` (null = orologio della scheda; un numero solo nel simulatore), `eta` (`ragazzo`, `bimbo`; se nelle
 impostazioni della scheda se ne è scelta una, vale quella),
 `umore`, `festa`, `voce`, `notte` (`[inizio, fine]` in minuti, o null), `meteo` (`dal`, `cielo`, `gradi`, `settimana`, `ore`),
-`persone`, `stanze` (`[nome, gradi, luce, avviso]`), `piani`, `musica` (anche `volume`, 0–100, `dove`, `altre`), `guasti`, `fuori`, `avviso`, `foto`, `domanda` (`id`, `testo`),
+`persone`, `stanze` (`[nome, gradi, luce, avviso]`), `piani`, `musica` (anche `volume`, 0–100, `dove`, `altre`), `radio` (elenco di `nome`, `url`, `logo`, o vuoto), `guasti`, `fuori`, `avviso`, `foto`, `domanda` (`id`, `testo`),
 `frase` (`id`, `testo`, `tema` o null), `bottiglia` (`id`, `da`, `testo`, `tratti`, o null), `pensa`.
 
 `stanze`: `gradi` null = nessun termometro, `luce` null = nessuna luce da comandare,
@@ -34,9 +34,15 @@ o tre parole (può mancare). `piani` = `[["Piano terra", 8], …]`: quante stanz
 Se manca o è null, la scheda mostra una pagina sola con le prime sei stanze. **Gli oggetti non arrivano mai alla scheda**,
 solo le stanze: con 400 o 800 oggetti lo stato resta di circa 1600 byte.
 
+`sola` vero = nessuna casa dietro, solo internet: la scheda nasconde casa, musica, foto e microfono. Lo `stato` lo prepara la scheda stessa
+(`firmware/freenove/src/alessio/sola.cpp`), senza WebSocket.
+
 `guasti` = i sistemi interi che non rispondono, per nome (`["Vantage"]`): si dicono una volta nel riassunto, non stanza per
 stanza. `musica.dove` = in quali stanze suona la musica mostrata, `musica.altre` = quante altre musiche diverse suonano in
 casa. Possono mancare: con un altoparlante solo la pagina resta com'era.
+
+`radio` = le radio della scheda, al massimo quattro. `url` è `http://`, al massimo 190 caratteri, MP3 o AAC; senza, la scheda non mostra
+la radio. Vedi «La radio».
 
 `fuori` = le cose fuori posto che non stanno in una stanza, già scritte (`["Cancello da chiudere"]`): righe del riassunto.
 
@@ -74,7 +80,7 @@ Poi al massimo 4096 byte. Pixel RGB565, byte alto per primo. L'`id` è il CRC-32
 | `luce` | `stanza`, `accesa` | dito su una finestra. La finestra cambia solo quando lo dice lo `stato` |
 | `musica_va` | `secondi` | disco girato, quando si lascia |
 | `volume` | `valore`, 0–100 | copertina trascinata, quando si lascia |
-| `voce` | `accesa` | dito sull'altoparlante disegnato |
+| `voce` | `accesa` | dito su «Voce» nelle Impostazioni |
 | `disegno` | `dove` (`terrazza`, `amico`), `tratti` | disegno finito |
 | `testo` | `testo`, massimo 300 caratteri | quello che ha detto la persona, già scritto (solo nella pagina) |
 | `parlato` | `byte`, pari, massimo 480.000 | annuncia quello che ha sentito il microfono, a blocchi di tipo 3 |
@@ -118,7 +124,21 @@ Poi al massimo 4096 byte. Pixel RGB565, byte alto per primo. L'`id` è il CRC-32
 - Le parole compaiono insieme al suono. Un tocco sul foglio ferma quella frase; la voce resta accesa.
 - **Spegnere** vale subito sulla scheda, anche senza rete e dopo un riavvio, e si ripete finché lo `stato` non lo conferma.
   **Accendere** vale solo quando lo dice lo `stato`; senza conferma entro 4 secondi resta spenta.
-- Il volume della voce sta sulla scheda e non c'entra con `volume`, che è quello della musica. Dalle 21 alle 7 non supera 50.
+- **Il muto è un'altra cosa:** l'altoparlante in basso zittisce tutta la scheda (radio, timer, voce), vive sulla scheda e la app non lo sa.
+  Cambiare il volume o premere play sulla radio lo toglie.
+- Il volume della voce sta sulla scheda e non c'entra con `volume`, che è quello della musica.
+
+## La radio
+
+- La scheda si collega da sola all'emittente: la app dice solo nome e indirizzo, e non riceve niente. Con l'ultimo stato in
+  memoria funziona anche senza Home Assistant; serve internet.
+- Play e pausa: in pausa si stacca, e al play riparte dalla diretta. Dopo un riavvio resta spenta. Un flusso fermo da 15 secondi si
+  ricollega da solo, per tre volte; poi «Non risponde».
+- Tace mentre Alessio parla o ascolta, e riprende dalla diretta. Spegnere la voce non la ferma. Un volume solo per tutti e due.
+- `logo` = l'id dell'immagine, al massimo 250x84, già sul colore del foglio. Se manca si scrive il nome.
+- Ha la sua icona nella barra. Toccando il logo o il nome si passa alla radio dopo; la scheda si ricorda l'ultima.
+- La pagina della musica, quando c'è la radio, esiste solo mentre suona qualcosa in casa: si apre da sola, da Altro o di lato.
+- Di notte: se suona basta un tocco per aprirla, altrimenti due (il primo fa luce).
 
 ## Il microfono
 
@@ -127,6 +147,8 @@ Poi al massimo 4096 byte. Pixel RGB565, byte alto per primo. L'`id` è il CRC-32
   rete non si accende: la scheda lo dice e basta.
 - Finisce da solo 1,3 secondi dopo l'ultima parola, al massimo 15 secondi. Un tocco lascia perdere e non si manda niente.
   Nessuna parola in 5 secondi: «Non ho sentito niente», e non si manda niente.
+- **Anche con la barra** in alto sulla custodia (o col tasto BOOT, o col pulsantone sullo schermo): tenuta premuta ascolta, e lasciandola manda, senza aspettare il silenzio (sempre 15 secondi al
+  massimo). Un colpo breve è il muto; se suona solo il timer ferma quello. Con solo internet è sempre il muto.
 - PCM 16 bit mono a 16 kHz. Prima `parlato`, poi blocchi binari di tipo 3 con la stessa testa delle immagini (`id` = 0),
   in fila: uno fuori posto e la app butta tutto. Se il collegamento cade a metà si butta: una domanda vecchia non riparte.
 - Sulla scheda la registrazione sta nella memoria della voce e si cancella appena mandata. Mai in memoria fissa.
@@ -136,8 +158,8 @@ Poi al massimo 4096 byte. Pixel RGB565, byte alto per primo. L'`id` è il CRC-32
 
 ## Deciso: il tocco comanda solo le luci
 
-- Unica eccezione: `voce`, che riguarda Alessio e non la casa. Muove l'interruttore della voce e niente altro. La radio,
-  quando ci sarà, non si ferma spegnendo la voce.
+- Unica eccezione: `voce`, che riguarda Alessio e non la casa. Muove l'interruttore della voce e niente altro.
+  Anche la radio non tocca la casa: suona sulla scheda.
 - L'unico comando alla casa è `luce`, accesa o spenta. Niente clima, prese, serrature o altro: la app rifiuta il resto,
   anche se la scheda lo chiedesse, perché un tocco non dice chi è stato.
 - Valgono solo le stanze presenti nello `stato` e le luci in lista bianca. Dopo il comando la app rilegge lo stato vero

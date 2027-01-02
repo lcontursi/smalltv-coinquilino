@@ -13,6 +13,7 @@ resto sta in thread propri, e al loop arriva con call_soon_threadsafe.
 """
 import asyncio
 import hmac
+import io
 import json
 import queue
 import struct
@@ -26,6 +27,7 @@ import foto
 import meteo
 import protocollo
 import requests
+from PIL import Image
 
 FOTO = (300, 214)                               # le misure che la scheda mostra senza rimpicciolire
 COPERTINA = (132, 132)
@@ -40,6 +42,11 @@ NON_CAPITO = "Non ho capito le parole. Me lo ripeti?"
 STANZE_TPL = ("{%% set n = namespace(r=[]) %%}{%% for e in label_entities(%s) %%}"
               "{%% set n.r = n.r + [[e, area_name(e) or '', floor_name(e) or '']] %%}{%% endfor %%}"
               "{{ {'piani': floors() | map('floor_name') | list, 'cose': n.r} | to_json }}")
+WIKI = "https://upload.wikimedia.org/wikipedia/"
+RADIO = {"radio24": {"nome": "Radio24", "url": "http://shoutcast.radio24.it:8000/;", "logo":
+                     WIKI + "it/thumb/b/b2/Radio_24_-_Logo_2019.svg/500px-Radio_24_-_Logo_2019.svg.png"},
+         "virgin": {"nome": "Virgin Radio", "url": "http://icy.unitedradio.it/Virgin.mp3", "logo":
+                    WIKI + "commons/thumb/c/ce/Virgin_Radio_Italy_logo.svg/500px-Virgin_Radio_Italy_logo.svg.png"}}
 
 
 def da_wav(b):
@@ -59,6 +66,18 @@ def da_wav(b):
             return pcm[:len(pcm) // 2 * 2] if buono and len(pcm) > 1 else None
         pos += n + n % 2
     return None
+
+
+def scegli_radio(v):
+    """board_radio: un nome noto, {name, url, logo}, o un elenco. Solo http, senza cifratura: MP3 o AAC."""
+    if isinstance(v, list):
+        return [r for x in v for r in scegli_radio(x)][:4]
+    if not v:
+        return []
+    r = RADIO.get(str(v).lower().replace(" ", "")) if not isinstance(v, dict) else {
+        "nome": str(v.get("name") or "").strip()[:24], "url": str(v.get("url") or "").strip(),
+        "logo": str(v.get("logo") or "").strip()}
+    return [r] if r and r["nome"] and r["url"].startswith("http://") and len(r["url"]) <= 190 else []
 
 
 def raggruppa(righe, ordine, states):
@@ -135,6 +154,10 @@ class Scheda:
         self.ordine = [str(x) for x in a.get("board_floors") or []]
         self.eta = a.get("board_look") or ("bimbo" if (app.age or 10) < 7 else "ragazzo")
         self.stt = a.get("stt_entity")
+        self.radio = scegli_radio(a.get("board_radio"))
+        if a.get("board_radio") and not self.radio:
+            app.log(f"scheda: board_radio non valida: {' o '.join(RADIO)}, oppure name e url (http://...)",
+                    level="WARNING")
         self.ha_token = a.get("ha_token") or a.get("ha_mcp_token")
         self.stanze, self.loop, self.schede = [], None, set()
         self.lucchetto, self.fermo, self.sveglia = threading.RLock(), threading.Event(), threading.Event()
@@ -145,6 +168,7 @@ class Scheda:
         self.pensa = False
         self._musica_ora, self._altra, self._cover = None, 0, None
         self._ascoltati, self._avvisi, self._lingua, self._aereo = set(), {}, None, None
+        self._giu = {}                                        # voce -> fino a quando non si prova
         self.avvisi = avvisi.Avvisi(self._nuovo)               # gas, acqua, cancello aperto...
 
     # ================================================================== avvio e chiusura
@@ -154,7 +178,7 @@ class Scheda:
                          "non si puo' collegare", level="ERROR")
             return
         self.leggi_stanze()
-        for f in (self._giro, self._lavora):
+        for f in (self._giro, self._lavora, self._loghi):
             threading.Thread(target=f, daemon=True).start()
         self.sveglia.set()
 
@@ -312,7 +336,7 @@ class Scheda:
                 "persone": [p._name(e) for e, s in (p.get_state("person") or {}).items()
                             if (s or {}).get("state") == "home"],
                 "stanze": stanze, "piani": piani, "guasti": self.avvisi.muti()[:8], "fuori": fuori[:8],
-                "avviso": self.avvisi.mostra(), "musica": self._musica(),
+                "avviso": self.avvisi.mostra(), "musica": self._musica(), "radio": self._radio(),
                 "foto": self.pezzi["foto"].id if "foto" in self.pezzi else None, "bottiglia": None,
                 "domanda": mostra(self.domanda, "id", "testo"),
                 "frase": mostra(self.frase, "id", "testo", "tema"), "pensa": self.pensa}
@@ -524,9 +548,6 @@ class Scheda:
     def _copertina(self, pic):
         url = pic if pic.startswith("http") else (self.app.ha_url or "") + pic
         try:
-            import io
-
-            from PIL import Image
             r = requests.get(url, timeout=(3, 8))
             r.raise_for_status()
             img = Image.open(io.BytesIO(r.content)).convert("RGB")
@@ -534,6 +555,28 @@ class Scheda:
             return self._avviso("copertina", f"copertina non scaricata ({type(e).__name__})")
         if pic == self._cover:                                # intanto il brano puo' essere cambiato
             self._immagine("copertina", foto.quadro(img, *COPERTINA))
+
+    def _radio(self):
+        """Le radio per la scheda: del logo basta l'id, l'immagine va a parte."""
+        return [{"nome": r["nome"], "url": r["url"], "logo": p.id if (p := self.pezzi.get(f"logo{i}")) else None}
+                for i, r in enumerate(self.radio)]
+
+    def _loghi(self):
+        """I loghi delle radio, da un indirizzo o da un file. Finche' mancano la scheda scrive il nome."""
+        mancano = {i: r["logo"] for i, r in enumerate(self.radio) if r["logo"]}
+        while mancano and not self.fermo.is_set():
+            for i, dove in list(mancano.items()):
+                try:
+                    if dove.startswith(("http://", "https://")):
+                        r = requests.get(dove, timeout=(3, 8), headers={"User-Agent": "logo-radio/1.0"})
+                        r.raise_for_status()
+                        dove = io.BytesIO(r.content)
+                    with Image.open(dove) as img:
+                        self._immagine(f"logo{i}", protocollo.logo_radio(img))
+                    del mancano[i]
+                except Exception as e:
+                    self._avviso("logo", f"logo di {self.radio[i]['nome']} non caricato ({type(e).__name__})")
+            self.fermo.wait(600)
 
     def _immagine(self, uso, img):
         p = self.pezzi[uso] = protocollo.Pezzo(img, uso)
@@ -599,20 +642,28 @@ class Scheda:
     def _audio(self, testo):
         """La frase in PCM, fatta dalla sintesi vocale di Home Assistant e convertita da lui; None = resta scritta."""
         p = self.app
-        for nome in [p._voice_choice()[1], *p.voice_fallback]:
+        voci, lenta = list(dict.fromkeys([p._voice_choice()[1], *p.voice_fallback])), False
+        for nome in voci:
+            ultima = nome == voci[-1]
+            if not ultima and (lenta or time.time() < self._giu.get(nome, 0)):
+                continue                                      # senza rete si va dritti all'ultima, che e' in casa
             motore, lingua, opzioni = p._voice_motore(nome)
             body = {"engine_id": motore, "message": testo, "cache": True,
                     "options": {**opzioni, "preferred_format": "wav", "preferred_sample_rate": 16000,
                                 "preferred_sample_channels": 1, "preferred_sample_bytes": 2}}
             if lingua:
                 body["language"] = lingua
+            pcm = None
             try:
-                via = self._ha("post", "/api/tts_get_url", json=body, timeout=15).json()["path"]
-                pcm = da_wav(self._ha("get", via, timeout=25).content)
+                via = self._ha("post", "/api/tts_get_url", json=body, timeout=15 if ultima else 5).json()["path"]
+                pcm = da_wav(self._ha("get", via, timeout=25 if ultima else 12).content)
                 if pcm and len(pcm) <= protocollo.MAX_SUONO:
                     return pcm
                 raise ValueError("frase troppo lunga" if pcm else "audio non valido")
             except (requests.RequestException, ValueError, KeyError) as e:
+                lenta = isinstance(e, requests.Timeout)
+                if pcm is None or len(pcm) <= protocollo.MAX_SUONO:
+                    self._giu[nome] = time.time() + 600       # per 10 minuti non la si aspetta piu'
                 self._avviso(f"voce {nome}", f"voce {nome}: {type(e).__name__} {e if type(e) is ValueError else ''}")
         return None
 

@@ -158,7 +158,9 @@ void Tela::incolla(const Pezzo &p) {
   int x = roundf(s.m.e - p.w / 2.f), y = roundf(s.m.f - p.h / 2.f), ca = max(lc0, x), cb = min(lc1, x + p.w), ra = max(lr0, y), rb = min(lr1, y + p.h); if (ca >= cb || ra >= rb) return;
   for (int r = ra; r < rb; r++) {
     const uint16_t *q = p.col + (r - y) * p.w - x; const uint8_t *a = p.alfa + (r - y) * p.w - x; uint16_t *d = p16 + r * w;
-    for (int c = ca; c < cb; c++) { int k = a[c]; if (!k) continue; if (k > 252) d[c] = q[c]; else { uint16_t v = gira16(q[c]); d[c] = mischia(d[c], v >> 11, v >> 5 & 63, v & 31, k + (k >> 7)); } }
+    for (int c = ca; c < cb; c++) {
+      if (c + 4 <= cb) { uint32_t g; memcpy(&g, a + c, 4); if (!g) { c += 3; continue; } if (g == 0xFFFFFFFFu) { memcpy(d + c, q + c, 8); c += 3; continue; } }      // quattro alla volta dove e' tutto pieno o tutto vuoto
+      int k = a[c]; if (!k) continue; if (k > 252) d[c] = q[c]; else { uint16_t v = gira16(q[c]); d[c] = mischia(d[c], v >> 11, v >> 5 & 63, v & 31, k + (k >> 7)); } }
   }
   c0 = min(c0, ca); c1 = max(c1, cb); r0 = min(r0, ra); r1 = max(r1, rb);
 }

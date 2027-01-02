@@ -5,7 +5,9 @@
 #include "../comune/schermo.h"
 #include "../comune/suono.h"
 #include "../comune/tocco.h"
+#include "radio.h"
 #include "scheda.h"
+#include "sola.h"
 
 Tela c; Alessio al; Stato S; Casa casa; Terrazza terra;
 static constexpr int POSTI = 80 * 1024; static uint16_t *dentro;                // riquadro di lavoro, nella memoria veloce
@@ -42,10 +44,10 @@ static void fotogramma() {
 }
 
 static void rapporto() {
-  const float n = max<uint32_t>(1, fotogrammi) * 1000.f; static const char *nomi[] = {"riposo", "settimana", "casa", "musica", "altro", "foto", "disegno", "tempi", "impostazioni", "parla", "pensa", "ascolta", "domanda", "ore", "timer", "suona", "bottiglia", "spedire", "notte", "avviso"};
+  const float n = max<uint32_t>(1, fotogrammi) * 1000.f; static const char *nomi[] = {"riposo", "settimana", "casa", "musica", "altro", "foto", "disegno", "tempi", "impostazioni", "wifi", "radio", "parla", "pensa", "ascolta", "domanda", "ore", "timer", "suona", "bottiglia", "spedire", "notte", "avviso"};
   Serial.printf("%s %s %s: %u fotogrammi | terrazza %.1f + Alessio %.1f + invio %.1f = %.1f ms, il peggiore %.1f, oltre 40 ms: %u | pezzi nuovi %u, %u KB | ram interna libera %u KB, minimo %u, psram %u | luce %u%%\n", casa.ora.c_str(), S.bimbo ? "bimbo" : "ragazzo", nomi[S.scena], fotogrammi, tScena / n, tAlessio / n, tInvio / n, (tScena + tAlessio + tInvio) / n, peggio / 1000.f, lenti,
     c.nuovi - pezzi, c.byte / 1024, heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024, heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024, heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024, unsigned(ledcRead(7) * 100 / 1023));
-  tScena = tAlessio = tInvio = fotogrammi = peggio = lenti = 0; pezzi = c.nuovi;
+  radioRapporto(); tScena = tAlessio = tInvio = fotogrammi = peggio = lenti = 0; pezzi = c.nuovi;
 }
 static void fotografa() {                            // lo schermo com'e' adesso, per guardarlo dal PC
   const Riq q = prima.vuoto() ? Riq{0, 0, 8, 8} : prima; const int c0 = (ALTO - q.y1) & ~7, c1 = min(ALTO, (ALTO - q.y0 + 7) & ~7); static uint16_t riga[ALTO]; c.posto((q.x1 - q.x0) * (c1 - c0) * 2 + 64); uint16_t *d = (uint16_t *)ps_malloc((q.x1 - q.x0) * (c1 - c0) * 2); if (!d) return;
@@ -61,21 +63,31 @@ void eta(bool bimbo) {
 }
 static void prepara() {                              // una cosa per volta, mentre non succede niente: cosi' le pagine si aprono senza scatti
   if (pronti < 13) { if (!terra.anticipa(c, pronti++)) pronti = casa.d ? 13 : 0; return; }
-  if (pronti >= 13 + 40) return; const int i = pronti++ - 13; c.schermo(dentro, 0, 120, 200, 200); al.prepara(c, S.bimbo, Alessio::misura(S.bimbo, i < 20 ? SETTIMANA : DISEGNO, S.festa), S.festa, i % 20);
+  if (pronti >= 13 + 60) return; const int i = pronti++ - 13; c.schermo(dentro, 0, 120, 200, 200); al.prepara(c, S.bimbo, Alessio::misura(S.bimbo, i < 20 ? SETTIMANA : i < 40 ? DISEGNO : PARLA, S.festa), S.festa, i % 20);      // PARLA per ultima: e' la piu' usata, non deve essere lei a uscire quando la memoria e' piena
 }
 
 static int finto = -1, fx = 0, fy = 0;                // il dito dalla seriale: -1 = comanda quello vero
-static void seriale() {                              // comandi da una lettera; W{...} = rete; S{...} = uno stato; Gx,y e G = dito finto giu' e su
+static int tasto = -1;                                // il tasto BOOT dalla seriale: -1 = comanda quello vero
+static constexpr int BARRA = 45, BOOT_ = 0;           // la barra in alto sulla custodia: due interruttori in parallelo fra IO45 (verde) e GND (nero); il tasto BOOT fa lo stesso
+static volatile bool colpo = false; static void IRAM_ATTR sentito() { colpo = true; }      // un colpo piu' breve di un fotogramma non si perde
+static bool tastoVero() {                            // dopo averlo lasciato, 150 ms in cui i rimbalzi non contano
+  static uint32_t giu = 0; const bool b = !digitalRead(BARRA) || !digitalRead(BOOT_), c = colpo; colpo = false; const bool si = b || (c && millis() - giu > 150); if (si) giu = millis(); return si;
+}
+static uint32_t spiaFino = 0;
+static void spia() {                                 // `i`: per due minuti dice se la barra o BOOT arrivano alla scheda
+  static int prima = -1; if (millis() > spiaFino) { prima = -1; return; } const int ora = !digitalRead(BARRA) | !digitalRead(BOOT_) << 1; if (ora != prima) Serial.printf("barra: %s, BOOT: %s\n", ora & 1 ? "premuta" : "su", ora & 2 ? "premuto" : "su"); prima = ora;
+}
+static void seriale() {                              // comandi da una lettera; W{...} = rete; S{...} = uno stato; Gx,y e G = dito finto giu' e su; Yhttp://... = radio, Y = ferma; Croma = la citta' del meteo, per chi ha solo internet
   static String riga;
   while (Serial.available()) {
     const char q = Serial.read();
     if (riga.length()) {
       if (q != '\n') { if (riga.length() < 12000) riga += q; continue; }
-      if (riga[0] == 'S') schedaStato(riga.c_str() + 1); else if (riga[0] == 'G') { finto = riga.length() > 1 && sscanf(riga.c_str() + 1, "%d,%d", &fx, &fy) == 2; riga = ""; return; }
+      if (riga[0] == 'C') { riga.trim(); solaCitta(riga.substring(1)); } else if (riga[0] == 'Y') { riga.trim(); if (riga.length() > 1) radioSuona(riga.substring(1)); else radioFerma(); } else if (riga[0] == 'S') schedaStato(riga.c_str() + 1); else if (riga[0] == 'G') { finto = riga.length() > 1 && sscanf(riga.c_str() + 1, "%d,%d", &fx, &fy) == 2; riga = ""; return; }
       else if (riga == "W{}") { reteDimentica(); Serial.println("rete: dimenticata"); } else Serial.println(reteImposta(riga.c_str() + 1) ? "rete: impostazioni salvate" : "rete: impostazioni non valide");
       riga = ""; continue;
     }
-    switch (q) { case 'W': case 'S': case 'G': riga = q; break; case 'r': rapporto(); break; case 'f': fotografa(); break; default: schedaComando(q); }
+    switch (q) { case 'W': case 'C': case 'Y': case 'S': case 'G': riga = q; break; case 'r': rapporto(); break; case 'f': fotografa(); break; case 'k': tasto = 1; break; case 'l': tasto = 0; break; case 'i': spiaFino = millis() + 120000; break; default: schedaComando(q); }
   }
 }
 
@@ -84,9 +96,9 @@ void setup() {
   Serial.setRxBufferSize(4096); Serial.begin(115200); Serial.setTxTimeoutMs(5); const bool ok = schermoAccendi(); ledcSetup(7, 5000, 10); ledcAttachPin(41, 7); ledcWrite(7, 1023); Wire.begin(38, 39, 400000); const bool t = toccoAccendi();
   dentro = (uint16_t *)heap_caps_malloc(POSTI, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); const bool m = c.accendi() && terra.accendi();
   while (!ok || !dentro || !m) { Serial.printf("non parte: schermo %d, memoria %d %d\n", ok, !!dentro, m); delay(2000); }
-  schedaAccendi();
+  for (int q : {BARRA, BOOT_}) { pinMode(q, INPUT_PULLUP); attachInterrupt(q, sentito, FALLING); } schedaAccendi();
   if (!suonoAccendi() || !voceAccendi()) Serial.println("altoparlante: non parte");
-  terra.prepara(c); eta(false); schedaRicorda(); Serial.printf("ALESSIO VIVO, touch %d, ram interna libera %u KB\n", t, heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024); reteAccendi();
+  terra.prepara(c); eta(false); schedaRicorda(); Serial.printf("ALESSIO VIVO, touch %d, ram interna libera %u KB\n", t, heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024); reteAccendi(); radioAccendi();
 }
 
 void loop() {
@@ -97,6 +109,7 @@ void loop() {
   if (const size_t n = reteVuole()) c.posto(n);
   for (Immagine i; reteImmagine(i);) terra.arrivata(i);
   { int x = fx, y = fy; bool giu = toccoLeggi(x, y); if (finto >= 0) { x = fx; y = fy; giu = finto; if (!finto) finto = -1; } schedaDito(giu, x, y); }
+  spia(); schedaTasto(tasto < 0 ? tastoVero() : tasto); if (!tasto) tasto = -1;
   const Scena prima_ = S.scena; schedaPasso(dt); if (S.scena != prima_) { const Scena s = S.scena; S.scena = prima_; rapporto(); S.scena = s; }
   terra.passo(casa, S, dt); al.passo(S, dt); fotogramma(); if (schedaFerma()) prepara(); seriale();
   if (millis() - rap > 10000) { rap = millis(); rapporto(); }

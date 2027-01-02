@@ -1,4 +1,5 @@
 #include "rete.h"
+#include "sola.h"
 #include "../comune/suono.h"
 #include <Preferences.h>
 #include <WiFi.h>
@@ -7,8 +8,12 @@
 #include <mbedtls/base64.h>
 
 static constexpr int TESTO_MAX = 16 * 1024, MUTO = 12000, VIVO = 10000;
-static QueueHandle_t giu, su, pronte; static volatile uint32_t ho[4]; static struct { Immagine i; size_t avanti, byte; } aperte[2]; static volatile bool collegata, daCapo; static WiFiClient filo; static uint32_t sentito;
+static QueueHandle_t giu, su, pronte; static volatile uint32_t ho[8]; static struct { Immagine i; size_t avanti, byte; } aperte[2]; static volatile bool collegata, daCapo; static WiFiClient filo; static uint32_t sentito;
 
+static volatile int segnale = 0; static volatile bool nuova = false; static char nomeRete[33];
+int reteSegnale() { return segnale; }
+const char *reteNome() { return nomeRete; }
+bool reteNuova() { return nuova; }
 bool reteCollegata() { return collegata; }
 char *reteLeggi() { char *m = nullptr; return giu && xQueueReceive(giu, &m, 0) ? m : nullptr; }
 bool reteScrivi(const String &s) { if (!collegata) return false; char *m = strdup(s.c_str()); if (m && xQueueSend(su, &m, 0)) return true; free(m); return false; }
@@ -47,7 +52,7 @@ static void annuncio(const cJSON *j) {
   auto n = [&](const char *c) { const cJSON *q = cJSON_GetObjectItem(j, c); return cJSON_IsNumber(q) && q->valuedouble > 0 ? q->valuedouble : 0.; };
   const char *uso = cJSON_GetStringValue(cJSON_GetObjectItem(j, "uso")), *f = cJSON_GetStringValue(cJSON_GetObjectItem(j, "formato")); const double w = n("largo"), h = n("alto"); if (!uso || !f || strcmp(f, "rgb565") || w > 480 || h > 320 || w * h < 1 || w * h * 2 != n("byte")) return;
   const int k = aperte[0].i.dati ? 1 : 0; butta(k); aperte[k].i.dati = prendi(w * h * 2); if (!aperte[k].i.dati) return;
-  aperte[k].i.id = n("id"); aperte[k].i.foto = !strcmp(uso, "foto"); aperte[k].i.largo = w; aperte[k].i.alto = h; aperte[k].byte = w * h * 2;
+  aperte[k].i.id = n("id"); aperte[k].i.foto = !strcmp(uso, "foto"); aperte[k].i.logo = !strncmp(uso, "logo", 4) && uso[4] >= '0' && uso[4] < '4' && !uso[5] ? uso[4] - '0' : -1; aperte[k].i.largo = w; aperte[k].i.alto = h; aperte[k].byte = w * h * 2;
 }
 static void finita(int k) {                          // si mostra solo se e' intera e con il CRC giusto
   Immagine i = aperte[k].i; aperte[k] = {}; uint16_t *g = esp_rom_crc32_le(0, (uint8_t *)i.dati, i.largo * i.alto * 2) == i.id ? prendi(i.largo * i.alto * 2) : nullptr;
@@ -63,7 +68,7 @@ static bool apri(const String &casa, int porta, const String &via, const String 
   filo.printf("GET %s HTTP/1.1\r\nHost: %s:%d\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: %s\r\n\r\n", via.c_str(), casa.c_str(), porta, chiave);
   String testa; uint8_t c; while (!testa.endsWith("\r\n\r\n")) { if (testa.length() > 1000 || !prendi(&c, 1)) { filo.stop(); return false; } testa += char(c); }
   if (testa.indexOf(" 101 ") < 0) { Serial.println("rete: la app rifiuta il collegamento"); filo.stop(); return false; }
-  String ciao = "{\"t\":\"ciao\",\"v\":1,\"token\":\"" + token + "\",\"suono\":true,\"pezzi\":["; for (int i = 0, n = 0; i < 4; i++) if (ho[i]) { if (n++) ciao += ','; ciao += String(ho[i]); } ciao += "]}"; sentito = millis(); return manda(1, ciao.c_str(), ciao.length());
+  String ciao = "{\"t\":\"ciao\",\"v\":1,\"token\":\"" + token + "\",\"suono\":true,\"pezzi\":["; for (int i = 0, n = 0; i < 8; i++) if (ho[i]) { if (n++) ciao += ','; ciao += String(ho[i]); } ciao += "]}"; sentito = millis(); return manda(1, ciao.c_str(), ciao.length());
 }
 
 static bool ricevi() {                               // un messaggio; false = chiudere
@@ -101,13 +106,25 @@ static bool ricevi() {                               // un messaggio; false = ch
 static void vita(void *) {
   Preferences p; String casa, via, token; int porta = 0; bool pronta = false, wifi = false; uint32_t riprova = 0, attesa = 500, detto = 0; daCapo = true;
   for (;;) {
+    if (portaleVoluto()) {                           // una rete nuova si salva solo se funziona; se no resta quella di prima
+      chiudi("si sceglie il Wi-Fi"); segnale = 0; String r, k, q; const bool buona = portaleGira(!nuova, r, k, solaCe() && !casa.length() ? &q : nullptr, solaPosto()); if (buona && q.length()) solaCitta(q); if (buona && r.length()) { p.begin("rete", false); p.putString("rete", r); p.putString("chiave", k); if (p.isKey("prova")) p.remove("prova"); p.end(); } daCapo = true;
+    }
     if (daCapo) {
-      daCapo = false; chiudi("nuove impostazioni"); WiFi.disconnect(); p.begin("rete", false); String r, k; if (p.isKey("rete") && !(p.isKey("prova") && p.getBool("prova"))) { r = p.getString("rete"); k = p.getString("chiave"); casa = p.getString("casa"); token = p.getString("token"); porta = p.getInt("porta"); via = p.isKey("via") ? p.getString("via") : String("/scheda"); } p.end();
-      pronta = r.length(); wifi = false; if (!pronta) Serial.println("rete: non impostata (collega.py) o spenta per prova"); else { WiFi.mode(WIFI_STA); WiFi.setSleep(false); WiFi.setHostname("alessio"); WiFi.begin(r.c_str(), k.c_str()); }
+      daCapo = false; chiudi("nuove impostazioni"); WiFi.disconnect(); p.begin("rete", false); String r, k; if (p.isKey("rete") && !(p.isKey("prova") && p.getBool("prova"))) { r = p.getString("rete"); k = p.getString("chiave"); casa = p.isKey("casa") ? p.getString("casa") : String(); token = casa.length() ? p.getString("token") : String(); porta = casa.length() ? p.getInt("porta") : 0; via = p.isKey("via") ? p.getString("via") : String("/scheda"); } nuova = !p.isKey("rete"); p.end(); segnale = 0; strlcpy(nomeRete, r.c_str(), sizeof nomeRete);
+      pronta = r.length(); wifi = false; if (!pronta) Serial.println("rete: non impostata (collega.py) o spenta per prova"); else { WiFi.mode(WIFI_STA); WiFi.setSleep(false); WiFi.setHostname("alessio"); WiFi.begin(r.c_str(), k.length() ? k.c_str() : nullptr); }
     }
     if (!pronta) { delay(300); continue; }
-    if (WiFi.status() != WL_CONNECTED) { if (wifi) { wifi = false; chiudi("Wi-Fi"); } delay(200); continue; }
+    if (WiFi.status() != WL_CONNECTED) { if (wifi) { wifi = false; segnale = 0; chiudi("Wi-Fi"); } delay(200); continue; }
     if (!wifi) { wifi = true; attesa = 500; riprova = 0; Serial.printf("rete: Wi-Fi preso, %d dBm\n", WiFi.RSSI()); configTzTime(FUSO, "pool.ntp.org", "time.google.com"); }
+    static uint32_t misurato; if (!segnale || millis() - misurato > 3000) { misurato = millis(); segnale = WiFi.RSSI(); }
+    if (!casa.length()) {                            // solo internet, nessuna app: se c'e' il pacco delle frasi, la fa la scheda
+      if (solaCe()) {
+        static bool loghi = false; LogoSola l; if (!loghi) { loghi = true; for (int i = 0; i < 4; i++) if (solaLogo(i, l)) if (uint16_t *b = prendi(l.largo * l.alto * 2)) { memcpy(b, l.dati, l.largo * l.alto * 2); butta(0); Immagine &g = aperte[0].i; g.id = l.id; g.logo = i; g.largo = l.largo; g.alto = l.alto; g.dati = b; finita(0); } }
+        for (char *m; xQueueReceive(su, &m, 0); free(m)) solaRiceve(m);
+        if (char *m = solaPasso(!collegata)) { collegata = true; char *v; if (!uxQueueSpacesAvailable(giu) && xQueueReceive(giu, &v, 0)) free(v); if (!xQueueSend(giu, &m, 0)) free(m); }
+      }
+      delay(50); continue;
+    }
     if (!filo.connected()) {
       chiudi("chiusa"); if (int32_t(millis() - riprova) < 0) { delay(50); continue; }
       if (!apri(casa, porta, via, token)) { filo.stop(); static uint32_t avviso; if (!avviso || millis() - avviso > 30000) { avviso = millis(); Serial.println("rete: la app non risponde, riprovo"); } }
@@ -131,7 +148,7 @@ void reteAccendi() {
     static uint32_t prima; static int ultimo; int r = i.wifi_sta_disconnected.reason; if (r == ultimo && millis() - prima < 15000) return; ultimo = r; prima = millis();
     Serial.printf("rete: Wi-Fi non preso, motivo %d%s\n", r, r == 201 ? " (rete non trovata: serve 2,4 GHz)" : r == 15 || r == 202 || r == 204 ? " (password sbagliata?)" : "");
   }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
-  xTaskCreatePinnedToCore(vita, "rete", 6144, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(vita, "rete", 8192, nullptr, 1, nullptr, 0);
 }
 bool reteImposta(const char *json) {
   cJSON *j = cJSON_Parse(json); const char *v[4]; int i = 0; bool ok = j;
@@ -139,7 +156,7 @@ bool reteImposta(const char *json) {
   const bool sposta = j && !v[0] && !v[1] && v[2] && v[3];                // senza rete e chiave: cambia solo la app, il Wi-Fi resta
   if (sposta) { Preferences p; p.begin("rete", false); ok = p.isKey("rete"); p.end(); }
   const cJSON *porta = cJSON_GetObjectItem(j, "porta"); ok = ok && cJSON_IsNumber(porta) && (sposta || *v[0]);
-  if (ok) { Preferences p; p.begin("rete", false); if (!sposta) { p.putString("rete", v[0]); p.putString("chiave", v[1]); } p.putString("casa", v[2]); p.putString("token", v[3]); p.putInt("porta", porta->valueint); const char *q = cJSON_GetStringValue(cJSON_GetObjectItem(j, "via")); p.putString("via", q && *q == '/' ? q : "/scheda"); p.end(); daCapo = true; }
+  if (ok) { Preferences p; p.begin("rete", false); if (!sposta) { p.putString("rete", v[0]); p.putString("chiave", v[1]); } p.putString("casa", v[2]); p.putString("token", v[3]); p.putInt("porta", porta->valueint); const char *q = cJSON_GetStringValue(cJSON_GetObjectItem(j, "via")); p.putString("via", q && *q == '/' ? q : "/scheda"); p.end(); portaleChiudi(); daCapo = true; }
   cJSON_Delete(j); return ok;
 }
 void reteDimentica() { Preferences p; p.begin("rete", false); p.clear(); p.end(); daCapo = true; }

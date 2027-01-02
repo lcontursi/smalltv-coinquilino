@@ -5,6 +5,7 @@ Con --scheda INDIRIZZO apre anche una porta sulla rete di casa, solo per la sche
 import argparse
 import base64
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -20,7 +21,10 @@ from urllib.parse import urlparse
 QUI = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [QUI, os.path.join(os.path.dirname(QUI), "apps", "coinquilino")]     # il protocollo e' della app
 from bocca import Bocca  # noqa: E402
-from cervello import Cervello  # noqa: E402
+from cervello import Cervello, leggi_loghi  # noqa: E402
+from appunti import Appunti  # noqa: E402
+from indaga import leggi_chiave  # noqa: E402
+from indagine import chiama  # noqa: E402
 from orecchio import Orecchio  # noqa: E402
 from protocollo import MAX_SUONO, TIPO_SUONO, VERSIONE, Ascolto, Sbagliato, blocchi, leggi  # noqa: E402
 from voce import parla  # noqa: E402
@@ -285,6 +289,9 @@ class SoloScheda(Pagina):
         self._scheda()
 
     def do_POST(self):
+        lungo = self.headers.get("Content-Length") or "0"
+        if lungo.isdecimal():                            # non letto, Windows taglia la risposta a meta'
+            self.rfile.read(min(int(lungo), 4096))
         self._rispondi(404)
 
 
@@ -295,12 +302,35 @@ def main():
     p.add_argument("--porta-scheda", type=int, default=8767)
     p.add_argument("--token", help="file col token della scheda, scritto da firmware/freenove/collega.py")
     p.add_argument("--orecchio", metavar="CARTELLA", help="Whisper, per capire le parole: vedi orecchio.py")
+    p.add_argument("--loghi", metavar="CARTELLA", help="i loghi delle radio: virginradio.png, radio24.png")
     p.add_argument("--bocca", metavar="CARTELLA", help="Piper, per la voce: vedi bocca.py")
+    p.add_argument("--chiave", metavar="FILE", help="la chiave di Claude per le indagini, in un file fuori dal "
+                   "progetto: la domanda e la casa finta vanno a Claude, a pagamento")
+    p.add_argument("--claude-code", action="store_true", help="le indagini le fa Claude Code su questo PC, con il tuo "
+                   "accesso; --chiave resta di riserva")
+    p.add_argument("--appunti", metavar="FILE", help="le cose da sapere sulla casa: vedi examples/appunti-casa.md")
+    p.add_argument("--casa-vera", metavar="FILE", help="un programma tuo, fuori dal progetto, con una funzione "
+                   "strumenti() che legge la tua casa: la pagina resta solo su questo PC")
+    p.add_argument("--ricorda", metavar="FILE", help="dove segnare voce, eta' e casa scelte: senza, a ogni avvio la "
+                   "voce riparte spenta")
     a = p.parse_args()
     if a.scheda and not a.token:
         p.error("con --scheda serve anche --token")
     bocca = Bocca(a.bocca) if a.bocca else None
     srv, vera = Server(a.porta, parla=bocca or parla), None
+    if a.loghi:
+        srv.cervello.pezzi.update(leggi_loghi(srv.cervello.radio, a.loghi))
+    if chiave := leggi_chiave(a.chiave) if a.chiave else "":
+        srv.cervello.chiedi = chiama(chiave)
+    srv.cervello.claude_code = a.claude_code
+    if a.casa_vera:
+        spec = importlib.util.spec_from_file_location("casa_vera", a.casa_vera)
+        spec.loader.exec_module(modulo := importlib.util.module_from_spec(spec))
+        srv.cervello.vera = modulo.strumenti()
+    if a.appunti:
+        srv.cervello.appunti = Appunti(a.appunti)
+    if a.ricorda:
+        srv.cervello.riprendi(a.ricorda)
     if a.orecchio:
         srv.cervello.capisci = Orecchio(a.orecchio)
     if a.scheda:

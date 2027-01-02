@@ -11,7 +11,7 @@ static constexpr size_t VOCE_MAX = 900 * 1024;
 static uint8_t *voce; static volatile uint32_t id, suonaId; static volatile size_t totale, arrivati, detti; static volatile float forza; static volatile uint32_t partenza, arrivo;      // quando si e' cominciato a ricevere, quando e' arrivato l'ultimo pezzo
 
 static constexpr int HZ = 16000, PEZZO = 256, MASSIMO = 15 * HZ / PEZZO, ACCENDE = 10, FONDO = 15, ZITTO = 5 * HZ / PEZZO, FINE = 13 * HZ / 10 / PEZZO;      // in pezzi da 16 ms: i primi scattano e si buttano, poi si misura il rumore di fondo; 5 secondi senza una parola = nessuno parla; 1,3 in silenzio = ha finito
-static volatile Ascolto sento = SPENTO; static volatile bool preso = false, basta = false; static volatile size_t registrati; static volatile float sentoForza;
+static volatile Ascolto sento = SPENTO; static volatile bool preso = false, basta = false, mano = false, lasciato = false; static volatile size_t registrati; static volatile float sentoForza;
 
 static bool reg(uint8_t r, uint8_t v) { Wire.beginTransmission(0x18); Wire.write(r); Wire.write(v); return Wire.endTransmission() == 0; }
 
@@ -19,7 +19,7 @@ static Ascolto registra(int16_t *st) {
   size_t f; int16_t *dove = (int16_t *)voce; while (i2s_read(I2S_NUM_0, st, PEZZO * 4, &f, 0) == ESP_OK && f);      // via quello di prima
   float fondo = 0, cima = 0; int voceDa = -1, ultima = 0, forti = 0;
   for (int k = -ACCENDE; k < MASSIMO; k++) {
-    if (basta || uxQueueMessagesWaiting(coda)) return INTERROTTO;
+    if (basta || uxQueueMessagesWaiting(coda)) return INTERROTTO; if (lasciato) break;
     if (i2s_read(I2S_NUM_0, st, PEZZO * 4, &f, pdMS_TO_TICKS(200)) != ESP_OK || f != PEZZO * 4) return INTERROTTO;
     if (k < 0) continue;
     int32_t media = 0; uint32_t somma = 0; for (int i = 0; i < PEZZO; i++) media += st[i * 2]; media /= PEZZO;
@@ -28,16 +28,29 @@ static Ascolto registra(int16_t *st) {
     if (k < FONDO) { fondo += q / FONDO; continue; }
     if (q < fondo) fondo = max(5.f, q); else fondo *= 1.002f;                    // un rumore che resta diventa fondo
     forti = q > max(30.f, fondo * 3.5f) ? forti + 1 : 0; if (forti >= 4) { if (voceDa < 0) voceDa = k; ultima = k; }      // 64 ms di fila: un colpetto non e' una parola
-    if (voceDa < 0 ? k > ZITTO : k - ultima > FINE) break;
+    if (!mano && (voceDa < 0 ? k > ZITTO : k - ultima > FINE)) break;
   }
   Serial.printf("microfono: %.1f s, fondo %.0f, massimo %.0f, %s\n", registrati / float(HZ), fondo, cima, voceDa < 0 ? "nessuna voce" : "sentito");
   if (voceDa < 0) return NULLA; registrati = min(int(registrati), (ultima + 20) * PEZZO); return FINITO;
 }
 
+static size_t (*volatile flusso)(int16_t *, size_t); static volatile int flussoHz; static volatile uint32_t secco;
+static void ritmo(int hz) { static int ora = HZ; if (hz != ora) { ora = hz; i2s_set_sample_rates(I2S_NUM_0, hz); } }
+static void suonaFlusso(int16_t *st) {               // finche' non arriva altro da suonare; entra ed esce sfumando
+  int16_t m[PEZZO]; size_t f; float k = 0; int vuoti = 0; ritmo(flussoHz); i2s_zero_dma_buffer(I2S_NUM_0); digitalWrite(AMPLI, LOW);
+  for (bool via = false; !via;) {
+    const auto dammi = flusso; via = !dammi || uxQueueMessagesWaiting(coda); const size_t n = dammi ? dammi(m, PEZZO) : 0;
+    if (!n) { if (via) break; if (!vuoti++) secco = secco + 1; if (vuoti > 200) break; k = 0; vTaskDelay(pdMS_TO_TICKS(5)); continue; }
+    vuoti = 0; const float passo = via ? -k / PEZZO : 1.f / (PEZZO * 40); for (int i = 0; i < PEZZO; i++) { k = max(0.f, min(1.f, k + passo)); st[i * 2] = st[i * 2 + 1] = m[i] * k; }
+    i2s_write(I2S_NUM_0, st, PEZZO * 4, &f, portMAX_DELAY);
+  }
+  vTaskDelay(pdMS_TO_TICKS(60)); i2s_zero_dma_buffer(I2S_NUM_0); ritmo(HZ); if (!uxQueueMessagesWaiting(coda)) digitalWrite(AMPLI, HIGH);
+}
+
 static void suona(void *) {
   Brano b; int16_t st[512]; size_t fatti;
   for (;;) {
-    xQueueReceive(coda, &b, portMAX_DELAY); occupato = true;
+    if (!xQueueReceive(coda, &b, pdMS_TO_TICKS(flusso ? 10 : 100))) { if (flusso && !preso) suonaFlusso(st); continue; } occupato = true;
     if (!b.pcm) { const Ascolto e = registra(st); sentoForza = 0; occupato = false; sento = e; continue; }
     int vuoti = 0, salti = 0; uint32_t fermo = 0, prima = 0, peggio = 0; digitalWrite(AMPLI, LOW); vTaskDelay(pdMS_TO_TICKS(30));
     for (size_t i = 0; i < b.n && !uxQueueMessagesWaiting(coda); i += 256) {
@@ -75,17 +88,18 @@ bool suonoAccendi() {
     {0x09, 0x0C}, {0x0A, 0x0C}, {0x0D, 0x01}, {0x0E, 0x02}, {0x12, 0x00}, {0x13, 0x10}, {0x14, 0x00}, {0x17, 0x00}, {0x1C, 0x6A}, {0x37, 0x08}};
   for (auto &r : R) if (!reg(r[0], r[1])) return false;
   coda = xQueueCreate(1, sizeof(Brano));
-  xTaskCreatePinnedToCore(suona, "suono", 4096, nullptr, 10, nullptr, 0);
+  xTaskCreatePinnedToCore(suona, "suono", 5120, nullptr, 10, nullptr, 0);
   return true;
 }
 
 /* il microfono: guadagno d'ingresso 30 dB, piu' 12 dal convertitore; da spento l'ingresso e' scollegato e il volume a zero */
 static bool micro(bool su) { return reg(0x14, su ? 0x1A : 0x00) & reg(0x16, 0x24) & reg(0x17, su ? 0xD7 : 0x00); }
-bool ascoltaInizia() {
+bool ascoltaInizia(bool tenuto) {
   if (!voce || !coda || preso) return false;
-  preso = true; id = 0; suonaId = 0; basta = false; registrati = 0; if (!micro(true)) { micro(false); preso = false; return false; }
+  preso = true; id = 0; suonaId = 0; basta = lasciato = false; mano = tenuto; registrati = 0; if (!micro(true)) { micro(false); preso = false; return false; }
   sento = SENTE; Brano b{nullptr, 0, 0}; xQueueOverwrite(coda, &b); return true;
 }
+void ascoltaFine() { lasciato = true; }
 void ascoltaFerma() { basta = true; }
 void ascoltaSpegni() { micro(false); sento = SPENTO; }
 void ascoltaLibera() { if (registrati) memset(voce, 0, registrati * 2); registrati = 0; preso = false; }
@@ -97,6 +111,8 @@ size_t ascoltaByte() { return registrati * 2; }
 void suonoVolume(int v) { reg(0x32, v <= 0 ? 0 : 0xBF - (100 - v) * 9 / 10); }     // mezzo decibel a passo: da -45 a 0 dB
 void suonoSuona(const int16_t *pcm, size_t n) { Brano b{pcm, n, 0}; xQueueOverwrite(coda, &b); }
 bool suonoOccupato() { return occupato; }
+void suonoFlusso(size_t (*d)(int16_t *, size_t), int hz) { flussoHz = hz; flusso = d; }
+uint32_t suonoASecco() { return secco; }
 
 bool voceAccendi() { return (voce = (uint8_t *)ps_malloc(VOCE_MAX)); }
 bool voceInizia(uint32_t quale, size_t byte) {

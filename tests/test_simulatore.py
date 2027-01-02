@@ -466,12 +466,12 @@ def test_la_voce_si_ferma_e_non_resta_indietro():
 
 
 def test_niente_casa_vera_nel_simulatore():
-    """Nessuna chiamata a HA, Telegram, cubo o Claude: nel codice non c'e' proprio modo di farle."""
+    """Nessuna chiamata a HA, Telegram o cubo. Claude c'e' solo per le indagini, con --chiave (indagine.py)."""
     for cartella, _, nomi in os.walk(SIM):
         for n in nomi:
             if n.endswith((".py", ".js", ".html", ".css")):
                 with open(os.path.join(cartella, n), encoding="utf-8") as h:
-                    testo = h.read().lower()
+                    testo = h.read().lower().replace("192.168.4.1", "")       # il portale: uguale per tutte
                 for no in ("import requests", "urllib.request", "api.anthropic", "api.telegram", "https://",
                            "192.168."):
                     assert no not in testo, (n, no)
@@ -602,7 +602,7 @@ def test_casa_grande_nel_cervello():
     assert letto["numeri"]["tutti"] == 400 and letto["stato"] < 4096
     assert "riassunto" not in c.stato() and "oggetti" not in json.dumps(c.stato())
     assert c.comando("casa", "piccola") and len(c.stato()["stanze"]) == 6
-    assert c.letto() == {"casa": "piccola", "capito": None}
+    assert c.letto() == {"casa": "piccola", "capito": None, "caso": None, "esito": None, "vera": None}
 
 
 # ------------------------------------------------------------------ tre livelli, Vantage e musica in piu' stanze
@@ -680,3 +680,20 @@ def test_la_casa_vantage_nel_cervello():
     assert m["dove"] == "Taverna e Palestra" and not m["suona"] and m["titolo"] == "Acqua alta"
     assert m["copertina"] != cop
     assert c.comando("casa", "piccola") and c.stato()["guasti"] == [] and "dove" not in c.stato()["musica"]
+
+
+def test_un_riavvio_non_spegne_la_voce(tmp_path):
+    file = str(tmp_path / "scelte.json")
+    c = Cervello()
+    c.riprendi(file)                                     # la prima volta non c'e' niente: voce spenta
+    assert c.s["voce"] is False
+    c.vera = object()
+    for nome, valore in (("eta", "bimbo"), ("casa", "vantage"), ("vera", True)):
+        assert c.comando(nome, valore)
+    c.evento({"t": "voce", "accesa": True})              # dall'interruttore sulla scheda
+    d = Cervello()
+    d.vera = object()
+    d.riprendi(file)
+    assert (d.s["voce"], d.s["eta"], d.s["casa"], d.usa_vera) == (True, "bimbo", "vantage", True)
+    (tmp_path / "scelte.json").write_text("rotto", encoding="utf-8")
+    Cervello().riprendi(file)

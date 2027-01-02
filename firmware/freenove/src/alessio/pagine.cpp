@@ -10,9 +10,11 @@ static float lerp(float a, float b, float u) { return a + (b - a) * u; }
 static Testo T_(const String &s) { return testoDa(s.c_str()); }
 
 Riq tastoDove(Tasto q) {
+  if (q == T_PULS) return {170, 192, 462, 230}; if (q == T_DISEGNO_) return {170, 24, 462, 86}; if (q == T_RETE) return {372, 164, 462, 226}; if (q == T_CAMBIA) return {170, 164, 462, 226}; if (q == T_IMPOSTA) return {170, 164, 364, 226};
+  if (q >= R_GIU) return q == R_GIU ? Riq{170, 142, 240, 226} : q == R_SU ? Riq{392, 142, 462, 226} : Riq{248, 142, 384, 226}; if (q >= T_TIMER_) { const int x = q == T_TIMER_ ? 170 : 320; return {x, 94, x + 142, 156}; }
   if (q == PAUSA) return {396, 24, 462, 90}; if (q == AVANTI) return {396, 98, 462, 164};
-  if (q == VISTO) return {162, 178, 470, 246}; if (q == T_FOTO || q == T_DISEGNO) { const int x = q == T_FOTO ? 170 : 320; return {x, 24, x + 142, 86}; } if (q == T_TIMER) return {170, 94, 462, 156}; if (q == T_MINUTI || q == T_IMPOSTA) return {170, 164, 462, 226};
-  if (q >= T_RAGAZZO) { const int x = q == T_RAGAZZO ? 170 : 320; return {x, 187, x + 142, 235}; } if (q >= VOL_GIU) { const int i = q - VOL_GIU, x = i % 2 ? 394 : 170, y = 22 + i / 2 * 55; return {x, y, x + 68, y + 48}; }
+  if (q == VISTO) return {162, 178, 470, 246}; if (q == T_FOTO || q == T_DISEGNO) { const int x = q == T_FOTO ? 170 : 320; return {x, 24, x + 142, 86}; } if (q == T_TIMER) return {170, 94, 462, 156}; if (q == T_MINUTI) return {170, 164, 462, 226};
+  if (q >= T_ETA) { const int x = q == T_ETA ? 170 : 320; return {x, 149, x + 142, 187}; } if (q >= VOL_GIU) { const int i = q - VOL_GIU, x = i % 2 ? 394 : 170, y = 20 + i / 2 * 43; return {x, y, x + 68, y + 39}; }
   if (q >= MIN5) { const int i = q - MIN5, x = 170 + i % 2 * 150, y = 24 + i / 2 * 70; return {x, y, x + 142, y + 62}; }
   if (q >= COL0) { const int x = 164 + (q - COL0) * 62; return {x, 256, x + 58, 314}; }
   return q == SI || q == VIA || q == TIENI || q == APPENDI ? Riq{162, 178, 310, 246} : Riq{322, 178, 470, 246};
@@ -51,12 +53,13 @@ static void icona(Tela &c, Cielo t, float X, float Y, float r, uint32_t c1, uint
 }
 void Terrazza::tasto(Tela &c, Tasto q, const char *testo, uint32_t col) {
   const Riq b = tastoDove(q); const bool giu = k.premuto == q; const float w = b.x1 - b.x0, h = b.y1 - b.y0;
-  c.salva(); c.sposta(b.x0 + w / 2, b.y0 + h / 2 + (giu ? 3 : 0)); c.pezzo(chiaveDa(firmaT(testo, 7 + giu + (col << 1))), w + 12, h + 12, [&] {
+  c.salva(); c.sposta(b.x0 + w / 2, b.y0 + h / 2 + (giu ? 3 : 0)); c.pezzo(chiaveDa(firma({int(firmaT(testo, 7 + giu + (col << 1))), int(w), int(h)})), w + 12, h + 12, [&] {
     Via &p = c.altra(); p.vuota(1); p.tondo(-w / 2, -h / 2, w, h, 16); conOmbra(c, p, giu ? mix(col, INK, .25f) : col, giu ? 1 : 4); const uint32_t B = 0xFFFFFF; Via &v = c.via();
+    if (q == R_VAI) c.scala(1.5f, 1.5f);
     if (q == FATTO) { v.muovi(-14, 1); v.linea(-4, 11); v.linea(15, -11); c.tratto(v, 7, B); } else if (q == GOMMA) { v.muovi(-11, -11); v.linea(11, 11); v.muovi(11, -11); v.linea(-11, 11); c.tratto(v, 6, B); }
-    else if (q >= VOL_GIU && q <= BUIO_SU) { tondino(c, -13, -4, 26, 8, 3, B); if (*testo == '+') tondino(c, -4, -13, 8, 26, 3, B); }
-    else if (!strcmp(testo, "pausa")) { retto(c, -12, -14, 8, 28, B); retto(c, 4, -14, 8, 28, B); } else if (q == PAUSA || q == AVANTI) { const float o = q == AVANTI ? -5 : 2; forma(c, {{o - 10, -15}, {o + 14, 0}, {o - 10, 15}}, B); if (q == AVANTI) retto(c, 10, -14, 6, 28, B); }
-    else { const Testo t = testoDa(testo); scrivi(c, t, true, (q >= T_FOTO && q <= T_TIMER) || q == T_IMPOSTA ? 32 : q >= T_RAGAZZO ? 25 : t.size() > 6 ? 30 : t.size() > 4 ? 33 : 38, 0, 13, B, .5f); }
+    else if ((q >= VOL_GIU && q <= BUIO_SU) || q == R_GIU || q == R_SU) { tondino(c, -13, -4, 26, 8, 3, B); if (*testo == '+') tondino(c, -4, -13, 8, 26, 3, B); }
+    else if (!strcmp(testo, "pausa")) { retto(c, -12, -14, 8, 28, B); retto(c, 4, -14, 8, 28, B); } else if (q == PAUSA || q == AVANTI || q == R_VAI) { const float o = q == AVANTI ? -5 : 2; forma(c, {{o - 10, -15}, {o + 14, 0}, {o - 10, 15}}, B); if (q == AVANTI) retto(c, 10, -14, 6, 28, B); }
+    else { const Testo t = testoDa(testo); scrivi(c, t, true, (q >= T_FOTO && q <= T_TIMER) || q == T_CAMBIA || q == T_DISEGNO_ || q == T_TIMER_ || q == T_MUSICA ? 32 : q == T_IMPOSTA || q == T_RETE ? 29 : q >= T_ETA ? 27 : t.size() > 6 ? 30 : t.size() > 4 ? 33 : 38, 0, 13, B, .5f); }
   }); c.torna();
 }
 
@@ -118,9 +121,36 @@ void Terrazza::casa(Tela &c) {
   }); c.torna();
 }
 
+/* ---- la radio: il nome, che cosa sta facendo (o il volume mentre si regola), meno, play e piu' */
+const Immagine *Terrazza::logo() const {             // quello della radio scelta, se e' arrivato
+  if (!k.d || k.canale >= int(k.d->radio.size())) return nullptr; const uint32_t id = k.d->logo[k.canale]; for (auto &i : logo_) if (id && i.dati && i.id == id) return &i; return nullptr;
+}
+void Terrazza::paginaRadio(Tela &c) {
+  const bool altre = k.d->radio.size() > 1; const Testo n = T_(k.d->radio[k.canale].first); const int su = altre ? 302 : 316; const Immagine *i = logo();
+  if (i) c.immagine(i->dati, i->largo, i->alto, su - i->largo / 2, 62 - i->alto / 2); else scrivi(c, n, true, adatta(n, true, 62, altre ? 250 : 282), su, 84, INK, .5f);
+  if (altre) forma(c, {{442, 48}, {460, 64}, {442, 80}}, ROSSO);
+  static const char *fa[] = {"Spenta", "Mi collego…", "In diretta", "Non risponde"}; const String v = k.radioVol >= 0 ? "Volume " + String(k.radioVol) : String(k.radio == 2 && k.muto ? "Muto" : fa[k.radio]); scrivi(c, T_(v), false, 30, i ? su : 316, i ? 133 : 124, k.radioVol < 0 && k.radio == 3 ? ROSSO : ACQUA, .5f);
+  tasto(c, R_GIU, "-", ACQUA); tasto(c, R_SU, "+", ACQUA); tasto(c, R_VAI, k.radio == 1 || k.radio == 2 ? "pausa" : "suona", VERDE);
+}
+/* ---- il Wi-Fi: com'e' messo, oppure il codice da inquadrare col telefono */
+static int segnale() { const int s = reteSegnale(); return !s ? 0 : s > -60 ? 3 : s > -72 ? 2 : 1; }
+void Terrazza::paginaRete(Tela &c) {
+  const Portale p = portale(); auto T = [&](const Testo &t, bool g, int px, int largo, float x, float y, uint32_t col) { scrivi(c, t, g, adatta(t, g, px, largo), x, y, col, .5f); };
+  if (p == Portale::APERTO || p == Portale::FALLITO || p == Portale::TELEFONO) {
+    const bool te = p == Portale::TELEFONO; const int n = portaleQr(), u = te ? 6 : 5, l = n * u + 20; c.salva(); c.sposta(168 + l / 2, 12 + l / 2);
+    c.pezzo(chiaveDa(firma({61, int(firmaT(portaleChiave())), n, te})), l + 2, l + 2, [&] { const float o = -l / 2; retto(c, o, o, l, l, 0xFFFFFF); for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) if (portaleQr(x, y)) { int b = x; while (b < n && portaleQr(b, y)) b++; retto(c, o + 10 + x * u, o + 10 + y * u, (b - x) * u, u, 0x000000); x = b; } }); c.torna();
+    const int no = te ? 2 : p == Portale::FALLITO; static const char *fa[3][3] = {{"Inquadra", "il codice", "col telefono"}, {"Non va.", "Password", "giusta?"}, {"Inquadra", "ancora", "col telefono"}}; for (int i = 0; i < 3; i++) T(testoDa(fa[no][i]), true, 27, 124, 400, 58 + i * 36, no == 1 ? ROSSO : INK);
+    if (te) { T(testoDa("e scegli il tuo Wi-Fi"), false, 32, 290, 316, 199, INK); T(testoDa("oppure apri 192.168.4.1"), false, 26, 290, 316, 229, INK); return; }
+    T(T_(String("Rete ") + portaleNome()), false, 26, 290, 316, 199, INK); T(T_(String("Password ") + portaleChiave()), false, 26, 290, 316, 227, INK); return;
+  }
+  if (p != Portale::SPENTO) { T(testoDa(p == Portale::CERCO ? "Cerco le reti…" : "Mi collego…"), true, 40, 282, 316, 128, INK); return; }
+  static const char *fa[] = {"Non collegato", "Segnale debole", "Segnale discreto", "Segnale buono"}; const int s = segnale(); const Testo n = *reteNome() ? T_(reteNome()) : testoDa("Nessuna rete");
+  T(n, true, 50, 282, 316, 80, INK); T(testoDa(fa[s]), false, 32, 282, 316, 132, s > 1 ? 0x2E8B6A : ROSSO); tasto(c, T_CAMBIA, *reteNome() ? "Cambia rete" : "Scegli la rete", ACQUA);
+}
 /* ---- musica e foto */
 const Immagine *Terrazza::trova(uint32_t id, bool f) { Immagine *v = f ? foto_ : cop_; for (int i = 0; i < 2; i++) if (v[i].dati && v[i].id == id) return v + i; return v[1].dati ? v + 1 : v[0].dati ? v : nullptr; }      // se non c'e' ancora: l'ultima
 void Terrazza::arrivata(const Immagine &i) {
+  if (i.logo >= 0) { free(logo_[i.logo].dati); logo_[i.logo] = i; reteHo(4 + i.logo, i.id); return; }      // la firma della pagina se ne accorge da sola
   Immagine *v = i.foto ? foto_ : cop_; free(v[0].dati); v[0] = v[1]; v[1] = i; for (int q = 0; q < 2; q++) { reteHo(q, foto_[q].dati ? foto_[q].id : 0); reteHo(q + 2, cop_[q].dati ? cop_[q].id : 0); } strato[i.foto ? 23 : 24].firma = 0;
 }
 void Terrazza::paginaMusica(Tela &c) {               // titolo e artista
@@ -168,14 +198,16 @@ void Terrazza::extra(Tela &c) {
       if (una) { if (!d.righeA.empty()) T(d.righeA[0], true, 48, 86); } else for (size_t i = 0; i < 2; i++) T(d.righeA[i], false, d.pxA, 66 + i * 38); T(T_(d.doveA), false, 30, una ? 134 : 144);
     }); c.torna(); tasto(c, VISTO, "Ho visto", INK);
   }
-  if (s == ALTRO) { tasto(c, T_FOTO, "Foto", ACQUA); tasto(c, T_DISEGNO, "Disegno", ACQUA); tasto(c, T_TIMER, "Timer", ACQUA); tasto(c, T_IMPOSTA, "Impostazioni", ACQUA); }
-  if (s == IMPOSTA) {                                // volume, luce di giorno, luce di notte; poi chi e' Alessio
+  if (s == ALTRO) { if (k.d && k.d->sola) tasto(c, T_DISEGNO_, "Disegno", ACQUA); else { tasto(c, T_FOTO, "Foto", ACQUA); tasto(c, T_DISEGNO, "Disegno", ACQUA); } if (k.d && !k.d->radio.empty() && k.d->suona) { tasto(c, T_TIMER_, "Timer", ACQUA); tasto(c, T_MUSICA, "Musica", ACQUA); } else tasto(c, T_TIMER, "Timer", ACQUA); tasto(c, T_IMPOSTA, "Impostazioni", ACQUA); tasto(c, T_RETE, "Wi-Fi", ACQUA); }
+  if (s == WIFI_) paginaRete(c);
+  if (s == RADIO && k.d && k.canale < int(k.d->radio.size())) paginaRadio(c);
+  if (s == IMPOSTA) {                                // volume, luce di giorno, luce di notte; poi chi e' Alessio e se parla
     const int valori[] = {k.volume, k.luceG, k.luceN}; for (int i = 0; i < 3; i++) {
-      tasto(c, Tasto(VOL_GIU + i * 2), "-", ACQUA); tasto(c, Tasto(VOL_SU + i * 2), "+", ACQUA); const int yy = 46 + i * 55;
+      tasto(c, Tasto(VOL_GIU + i * 2), "-", ACQUA); tasto(c, Tasto(VOL_SU + i * 2), "+", ACQUA); const int yy = 40 + i * 43;
       c.salva(); c.sposta(262, yy); c.pezzo(0x90000080u | i, 40, 40, [&] { if (i == 0) icona24(c, I_VOCE, sizeof I_VOCE, 1.5f, INK); else if (i == 1) icona24(c, I_SOLE, sizeof I_SOLE, 1.5f, INK); else icona24(c, I_LUNA, sizeof I_LUNA, 1.5f, INK); }); c.torna();
       scrivi(c, testoDa(String(valori[i]).c_str()), true, 48, 337, yy + 17, INK, .5f);
     }
-    tasto(c, T_RAGAZZO, "Ragazzino", k.bimbo ? 0x8A93A6 : VERDE); tasto(c, T_BIMBO, "Bambino", k.bimbo ? VERDE : 0x8A93A6);
+    tasto(c, T_ETA, k.bimbo ? "Bambino" : "Ragazzino", ACQUA); tasto(c, T_VOCE, k.voce ? "Voce sì" : "Voce no", k.voce ? VERDE : 0x8A93A6); tasto(c, T_PULS, k.pulsante ? "Pulsantone sì" : "Pulsantone no", k.pulsante ? VERDE : 0x8A93A6);
   }
   if (s == TEMPI) { tasto(c, MIN5, "5 min", ACQUA); tasto(c, MIN10, "10 min", ACQUA); tasto(c, MIN15, "15 min", ACQUA); tasto(c, MIN30, "30 min", ACQUA); tasto(c, T_MINUTI, "Altro tempo", VERDE); }
   if (s == SUONA) { scrivi(c, testoDa("Tempo"), true, 50, 316, 88, INK, .5f); scrivi(c, testoDa("scaduto!"), true, 50, 316, 138, INK, .5f); scrivi(c, testoDa("Tocca per fermarmi"), false, 25, 316, 196, INK, .5f); }
@@ -273,6 +305,7 @@ void Terrazza::segnaPagine() {
   const bool ri = s == RIPOSO, ex = s == CARICA || s == SUONA || s == BOTTIGLIA || s == SPEDIRE || s == AVVISO; const int pr = k.premuto;
   se(57, ri && k.festa && (!k.quadro || k.quadro->empty()), firma({k.festa}), {10, 176, 106, 276});
   { float px, da; const float w = k.aereo ? striscione(k, px, da) : 0; const int x = roundf(k.aereoX), y = k.aereoY; se(58, ri && k.aereo, firma({x, y}), {int(x - w) - 58, y - 30, x + 44, y + 30}); }
+  se(59, ri && k.pulsante, firma({k.pulsGiu, d && d->sola}), {PULS_X - PULS_R - 2, PULS_Y - PULS_R - 2, PULS_X + PULS_R + 8, PULS_Y + PULS_R + 10});
   se(9, ri && k.quadro && !k.quadro->empty(), firma({k.vQuadro}), {8, 180, 124, 270}); se(10, s == ORE, firma({k.fra}), {190, 266, 434, 320});
   se(11, ri && d && d->bottiglia, firma({int(roundf(sinf(t * 2) * 2))}), {130, 262, 242, 318}); const float l = t - k.lancio; { float x, y, q, z; dovLancio(l, x, y, q, z); se(12, ri && l < 2.2f, firma({int(t * 1000)}), {int(x - 50 * z) - 2, int(y - 50 * z) - 2, int(x + 50 * z) + 6, int(y + 50 * z) + 6}); }
   se(13, k.timer >= 0 && s != NOTTE && !ex && s != PARLA && s != DISEGNO, firma({k.timer, ri, inBarra(s)}), ri ? Riq{6, 270, 148, 320} : inBarra(s) ? Riq{2, 276, 124, 320} : Riq{372, 270, 480, 320});
@@ -284,11 +317,11 @@ void Terrazza::segnaPagine() {
   const int ym = y(DISCO); const bool mu = ym > -260 && d; im = d && d->copertina ? trova(d->copertina, false) : nullptr;
   se(25, mu, firma({ym, int(k.giro * 200)}), {250, ym + 24, 382, ym + 152}); se(24, mu, d ? firma({ym, int(firmaT(d->titolo)), int(firmaT(d->artista)), int(firmaT(d->dove)), d->altre > 0, im ? int(im->id) : 0, d->suona, pr}) : 1, foglio_(ym, 236)); se(26, mu, d ? firma({int(282 * k.brano / d->durata)}) : 1, {170, ym + 224, 464, ym + 243}); se(27, mu, firma({k.volumeM}), {175, ym + 22, 303, ym + 150});
   const int yd = y(DOM); se(28, yd > -260 && d, d ? firma({yd, int(d->domanda ? d->domanda : 3), pr}) : 1, foglio_(yd, 236));
-  const int ye = y(EXTRA); const bool conta = ultimaE == CARICA; se(29, ye > -260, firma({ye, ultimaE, conta ? k.carica : 0, conta && k.corre ? k.timer : 0, pr, ultimaE == AVVISO && d ? int(d->firmaA) : 0, ultimaE == IMPOSTA ? int(firma({k.volume, k.luceG, k.luceN, k.bimbo})) : 0}), foglio_(ye, 236));
+  const int ye = y(EXTRA); const bool conta = ultimaE == CARICA; se(29, ye > -260, firma({ye, ultimaE, conta ? k.carica : 0, conta && k.corre ? k.timer : 0, pr, ultimaE == AVVISO && d ? int(d->firmaA) : 0, ultimaE == IMPOSTA ? int(firma({k.volume, k.luceG, k.luceN, k.bimbo, k.voce, k.pulsante})) : 0, ultimaE == WIFI_ ? int(firma({int(portale()), int(firmaT(reteNome())), segnale(), int(firmaT(portaleChiave()))})) : 0, ultimaE == RADIO && d && k.canale < int(d->radio.size()) ? int(firma({int(firmaT(d->radio[k.canale].first)), int(d->radio.size()), k.radio, k.radioVol, k.muto, logo() ? int(logo()->id) : 0})) : 0, ultimaE == ALTRO && d ? d->sola * 2 + (!d->radio.empty() && d->suona) : 0}), foglio_(ye, 236));
   const int yi = y(DIS); se(30, yi > -260, firma({yi, k.vuoto}), foglio_(yi, 222)); if (yi > -260 && !segnato.vuoto()) sporca({segnato.x0, segnato.y0 + yi, segnato.x1, segnato.y1 + yi}); segnato = {};
   se(34, k.segnoA, 2, {SEGNO_X - 27, SEGNO_Y - 27, SEGNO_X + 28, SEGNO_Y + 28});
   se(31, s == DISEGNO, firma({k.colore, pr}), {158, 250, 480, 320});
-  se(32, s == PARLA && !k.locale, firma({k.puntata}), k.puntata ? Riq{294, 0, 340, 58} : Riq{416, 258, 466, 318});
+  se(32, s == PARLA && !k.locale && !(d && d->sola), firma({k.puntata}), k.puntata ? Riq{294, 0, 340, 58} : Riq{416, 258, 466, 318});
   se(33, k.ciuccio, firma({int(k.ciuccioX), int(k.ciuccioY)}), {int(k.ciuccioX) - 22, int(k.ciuccioY) - 20, int(k.ciuccioX) + 23, int(k.ciuccioY) + 22});
   for (int i = 0; i < 9; i++) { const bool c_ = i < int(k.bolle.size()); const Bolla b = c_ ? k.bolle[i] : Bolla{}; se(40 + i, c_, firma({int(roundf(b.x)), int(roundf(b.y))}), {int(b.x - b.r) - 3, int(b.y - b.r) - 3, int(b.x + b.r) + 4, int(b.y + b.r) + 4}); }
   for (int i = 0; i < 6; i++) { const bool c_ = i < int(k.scoppi.size()); const Bolla b = c_ ? k.scoppi[i] : Bolla{}; const float q = b.r * 2 + 3; se(50 + i, c_, firma({int(t * 1000)}), {int(b.x - q), int(b.y - q), int(b.x + q) + 1, int(b.y + q) + 1}); }

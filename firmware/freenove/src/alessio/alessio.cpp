@@ -1,5 +1,6 @@
 // Alessio, due eta'. Stesse curve, colori e molle di simulatore/web/alessio.js: se cambia la', va cambiato anche qui.
 #include "alessio.h"
+#include "disegno.h"
 #include <array>
 
 static constexpr uint32_t PELLE = 0xFCD3AE, PELLE_O = 0xEDAF87;
@@ -17,7 +18,7 @@ static Posto posto(bool b, Scena s) {
 float Alessio::misura(bool b, Scena s, Festa f) { return posto(b, s).s * (s != RIPOSO || !f ? 1 : f == HALLOWEEN ? .8f : .88f); }      // a riposo il cappello deve starci
 
 void Alessio::passo(Stato &S, float dt) {
-  const Scena sc = S.scena; const bool b = S.bimbo, no = sc == NOTTE, pa = sc == PARLA, rel = no || sc == RIPOSO, mu = sc == MUSICA && S.suona, su_ = sc == SETTIMANA || sc == ORE || sc == CASA; const float T = S.t - S.tap; const Posto P = posto(b, sc);
+  const Scena sc = S.scena; const bool b = S.bimbo, no = sc == NOTTE, pa = sc == PARLA, rel = no || sc == RIPOSO, mu = diMusica(sc) && S.suona, su_ = sc == SETTIMANA || sc == ORE || sc == CASA; const float T = S.t - S.tap; const Posto P = posto(b, sc);
   if (S.t > S.prossimo) { S.batti = S.t; S.prossimo = S.t + 2.2f + fabsf(sinf(S.t * 91)) * 3.5f; }
   float u = (S.t - S.batti) / .16f; S.chiusi = u < 1 ? sinf(u * PI) : 0;
   verso(x, P.x + (rel ? S.colonna : 0), 45, 12); verso(y, P.y, 70, 14); s.x = s.a = misura(b, sc, S.festa); s.v = 0; verso(su, b || rel || S.preso, 80, 15);      // la misura cambia di colpo: i pezzi pronti valgono per una sola
@@ -55,9 +56,11 @@ void Alessio::braccio(Tela &c, float sx, float sy, float hx, float hy, uint32_t 
 void Alessio::gambe(Tela &c, const Stato &S) {
   for (int l : {-1, 1}) {
     if (S.bimbo) {
-      float k = scalcia(S, l) * .7f + sinf(S.t * 2.3f + l) * 1.6f + ride.x * sinf(S.t * 17 + l * 2) * 4;
-      Via *p = &c.via(); p->muovi(l * 13, -3); p->quad(l * 28, -4, l * 28, 6 + k); c.tratto(*p, 21, 0x6A789B); p = &c.via(); p->muovi(l * 13, -4); p->quad(l * 27, -5, l * 27, 4 + k); c.tratto(*p, 17, 0x8391B2);
-      p = &c.via(); p->ellisse(l * 30, 9 + k, 10, 12, l * .35f); c.volume(*p, 0xFBF6EA, 0xDCD3C2, -2, -2); continue;
+      float k = scalcia(S, l) * .7f + sinf(S.t * 2.3f + l) * 1.6f + ride.x * sinf(S.t * 17 + l * 2) * 4; const float z = c.ingrandimento(); const int passo = lroundf(k * z); const bool calma = !S.preso && fabsf(ride.x) < .02f && abs(passo) <= 3;
+      auto gamba = [&] { Via *p = &c.via(); p->muovi(l * 13, -3); p->quad(l * 28, -4, l * 28, 6 + k); c.tratto(*p, 21, 0x6A789B); p = &c.via(); p->muovi(l * 13, -4); p->quad(l * 27, -5, l * 27, 4 + k); c.tratto(*p, 17, 0x8391B2);
+      p = &c.via(); p->ellisse(l * 30, 9 + k, 10, 12, l * .35f); c.volume(*p, 0xFBF6EA, 0xDCD3C2, -2, -2); };
+      if (!calma) { gamba(); continue; }              // da fermo si muove di pochi pixel: le pose sono poche e restano pronte
+      k = passo / z; c.salva(); c.sposta(l * 22, 4); c.pezzo(chiaveDa(firma({63, l, passo, int(lroundf(z * 100)), c.buio})), 60, 60, [&] { c.sposta(-l * 22, -4); gamba(); }); c.torna(); continue;
     }
     float sw = sinf(S.t * 2 + (l > 0 ? 2.2f : 0)) * 5 * su.x + scalcia(S, l), kx = l * (12 + 3 * su.x), ky = 18 - 13 * su.x, fx = kx + sw * .7f + l * .5f, fy = 42 - 12 * su.x - fabsf(sw) * .25f;
     Via *p = &c.via(); p->muovi(l * 11, -2); p->linea(kx, ky); p->linea(fx, fy - 6); c.tratto(*p, 21, 0x2C4780);
@@ -92,7 +95,7 @@ void Alessio::busto(Tela &c, const Stato &S, int ir) {
 
 void Alessio::prepara(Tela &c, bool bimbo, float k, Festa festa, int uno) {
   Stato S; S.bimbo = bimbo; S.festa = festa; c.salva(); c.sposta(100, 100); c.scala(k, k); c.intero();
-  for (int i = 0; i < 20; i++) if (uno < 0 || uno == i) { if (i < 7) busto(c, S, i - 3); else testa(c, S, (i - 13) * .025f); }
+  for (int i = 0; i < 20; i++) if (uno < 0 || uno == i) { if (bimbo) { S.t = i * .137f; gambe(c, S); } if (i < 7) busto(c, S, i - 3); else testa(c, S, (i - 13) * .025f); }
   c.torna();
 }
 
@@ -109,7 +112,7 @@ void Alessio::disegna(Tela &c, const Stato &S) {
   auto braccia = [&] { braccio(c, -21, sp + 11, lx.x, ly.x, M, Mo); braccio(c, 21, sp + 11, rx.x, ry.x, M, Mo, !b && ride.x <= .4f && (S.scena == SETTIMANA || S.scena == ORE)); };
   if (!S.coperto) braccia();
   c.salva(); c.sposta(0, sp - (b ? 29 : 31) + resp * .8f); c.intero();
-  testa(c, S, ex.x * .09f + sinf(S.t * .9f) * .025f + ride.x * sinf(S.t * 9) * .04f + (S.scena == MUSICA && S.suona ? sinf(S.t * 7.2f) * .07f : 0) + constrain(penzola.x * .012f, -.2f, .2f)); c.torna(); if (S.coperto) braccia(); c.torna();
+  testa(c, S, ex.x * .09f + sinf(S.t * .9f) * .025f + ride.x * sinf(S.t * 9) * .04f + (diMusica(S.scena) && S.suona ? sinf(S.t * 7.2f) * .07f : 0) + constrain(penzola.x * .012f, -.2f, .2f)); c.torna(); if (S.coperto) braccia(); c.torna();
 }
 
 /* di notte: raggomitolato sulle cifre, sotto la coperta */
@@ -135,8 +138,11 @@ void Alessio::testa(Tela &c, const Stato &S, float rot) {
   });
   c.salva(); c.gira(rot); Via *p;
   const float R[][2] = {{14, .22f}, {10.5f, .3f}, {7, .3f}};
-  for (auto &g : R) { c.alfa(g[1]); for (int l : {-1, 1}) { p = &c.via(); p->ellisse(l * (b ? 27 : 25) + ex * 2, 18 - ri * 2, g[0] * (b ? .92f : .86f), g[0] * (b ? .74f : .72f)); c.riempi(*p, 0xF0634F); } }
-  c.alfa(1);
+  const int z = lroundf(c.ingrandimento() * 100);
+  for (int l : {-1, 1}) {
+    c.salva(); c.sposta(l * (b ? 27 : 25) + ex * 2, 18 - ri * 2);
+    c.pezzo(chiaveDa(firma({64, b, z, ig, c.buio})), 32, 32, [&] { c.gira(rot); for (auto &g : R) { c.alfa(g[1]); Via &q = c.via(); q.ellisse(0, 0, g[0] * (b ? .92f : .86f), g[0] * (b ? .74f : .72f)); c.riempi(q, 0xF0634F); } }); c.torna();
+  }
   const bool no = S.scena == NOTTE, stanco = S.faccia == STANCO && !no, triste = S.faccia == TRISTE && !no, fe = S.faccia == FELICE && !no; const float giu = triste ? 5 : stanco ? 3 : 0;
   const float dx = b ? 17 : 14.5f, y = b ? 5 : 3, rx = b ? 7.2f : 5.9f, ry = b ? 8.4f : 7.6f, px = ex * 4, py = ey * 3, v = nota.x, ch = S.scena == NOTTE ? 1 : max(max(S.chiusi, ri), stanco ? .42f : fe && (S.carezza > S.t || (!S.dito && S.scena != PARLA)) ? .9f : 0), k = b ? .54f : .5f;
   for (int l : {-1, 1}) {
@@ -153,7 +159,7 @@ void Alessio::testa(Tela &c, const Stato &S, float rot) {
   }
   const float nx = px * 1.25f, ny = 14 + py, cx = px * .95f, cy = (b ? 25 : 24) + py * .8f;
   p = &c.via(); p->ellisse(nx, ny, b ? 4 : 4.6f, b ? 3 : 3.6f); c.riempi(*p, 0xEFA47C); p = &c.via(); p->ellisse(nx - 1.2f, ny - 1.4f, 1.6f, 1); c.riempi(*p, 0xFFE6CF);
-  if (b && ri <= .4f && !S.senza && !S.soffia && !(S.scena == PARLA && S.t - S.ts > .45f) && !(S.scena == AVVISO && S.parla)) ciuccio(c, cx, cy - 1 + sinf(S.t * (S.scena == NOTTE ? 1.4f : 3.1f)) * .7f, .92f);
+  if (b && ri <= .4f && !S.senza && !S.soffia && !(S.scena == PARLA && S.t - S.ts > .45f) && !(S.scena == AVVISO && S.parla)) { c.salva(); c.sposta(cx, cy - 1 + sinf(S.t * (S.scena == NOTTE ? 1.4f : 3.1f)) * .7f); c.pezzo(chiaveDa(firma({65, z, ig, c.buio})), 40, 44, [&] { c.gira(rot); ciuccio(c, 0, 0, .92f); }); c.torna(); }
   else if (S.bocca > .12f || ri > .4f) {
     const float a = max(S.bocca, ri * .8f), q = ri > .4f ? 10 : 6.5f; Via &m = c.altra(); m.vuota(c.ingrandimento());
     m.muovi(cx - q, cy - 2); m.quad(cx, cy - 4 + (ri > .4f ? 3 : -1), cx + q, cy - 2); m.curva(cx + q, cy + 3 + a * 9, cx - q, cy + 3 + a * 9, cx - q, cy - 2); c.riempi(m, 0x7C1F2A); c.salva(); c.ritaglia(m);
@@ -175,7 +181,7 @@ void Alessio::testa(Tela &c, const Stato &S, float rot) {
   if (S.festa && S.scena != NOTTE) {
     c.salva(); c.sposta(0, -50); c.pezzo(0x74000000u | uint32_t(S.festa) << 18 | chiave, 128, 92, [&] { c.sposta(0, 50); c.gira(rot); cappello(c, S); }); c.torna();
   }
-  if (S.scena == MUSICA) {                           // le cuffie
+  if (diMusica(S.scena)) {                           // le cuffie
     const float L = b ? 42 : 37; c.salva(); c.gira(rot); p = &c.via(); p->ellisse(0, -4, L + 5, L + 5, 0, PI + .12f, TWO_PI - .12f); c.tratto(*p, 6, 0x2B3A66);
     for (int l : {-1, 1}) { Via &q = c.altra(); q.vuota(c.ingrandimento()); q.tondo(l * (L + 3) - 8, -9, 16, 27, 7.9f); c.volume(q, 0xE4503B, 0xB93628, -2, -2); } c.torna();
   }

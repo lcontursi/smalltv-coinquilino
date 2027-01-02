@@ -1,5 +1,5 @@
 /* Quello che si vede quando si usa il dito: timer, foglio strappato, disegni, bottiglia, bolle. Si aggiunge a Scena. */
-const EXTRA = ['carica', 'suona', 'bottiglia', 'spedire', 'avviso', 'altro', 'tempi', 'impostazioni'];
+const EXTRA = ['carica', 'suona', 'bottiglia', 'spedire', 'avviso', 'altro', 'tempi', 'impostazioni', 'wifi', 'radio'];
 const durata = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
 function tratti(c, t, spesso = 5) { c.lineCap = c.lineJoin = 'round'; c.lineWidth = spesso; for (const r of t) { c.strokeStyle = COLORI[r[0]]; c.beginPath(); c.moveTo(r[1], r[2]); if (r.length === 3) c.lineTo(r[1] + .1, r[2]); for (let i = 3; i < r.length; i += 2) c.lineTo(r[i], r[i + 1]); c.stroke(); } }
 const Giochi = {
@@ -28,19 +28,37 @@ const Giochi = {
       const una = S.righeA.length < 2; c.fillStyle = ROSSO; c.beginPath(); c.roundRect(168, 26, 296, 134, 8); c.fill(); c.fillStyle = '#FFFFFF'; const T = (t, f, q, yy) => { do c.font = `${f} ${q--}px Fredoka`; while (c.measureText(t).width > 276 && q > 13); c.fillText(t, 316, yy); };
       if (una) T(S.righeA[0] || '', 700, 48, 86); else { c.font = `600 ${S.pxA}px Fredoka`; S.righeA.forEach((r, i) => c.fillText(r, 316, 66 + i * 38)); } T(S.avviso.dove, 600, 30, una ? 134 : 144); this.tasto(c, TASTI.visto, 'Ho visto', INK, S.premuto === 'visto');
     }
-    if (s === 'altro') for (const [k, t] of [['foto', 'Foto'], ['disegno', 'Disegno'], ['timer', 'Timer'], ['impostazioni', 'Impostazioni']]) this.tasto(c, TASTI[k], t, '#2C7E93', S.premuto === k, 32);
+    if (s === 'altro') for (const [k, t] of [...(S.sola ? [['disegno_', 'Disegno']] : [['foto', 'Foto'], ['disegno', 'Disegno']]), ...(S.radio && S.musica.suona ? [['timer_', 'Timer'], ['musica', 'Musica']] : [['timer', 'Timer']]), ['impostazioni', 'Impostazioni'], ['wifi', 'Wi-Fi']]) this.tasto(c, TASTI[k], t, '#2C7E93', S.premuto === k, ['impostazioni', 'wifi'].includes(k) ? 29 : 32);
+    if (s === 'wifi') this.paginaRete(c, S);
     if (s === 'tempi') { for (const n of [5, 10, 15, 30]) this.tasto(c, TASTI['min' + n], n + ' min', '#2C7E93', S.premuto === 'min' + n); this.tasto(c, TASTI.minuti, 'Altro tempo', '#2E8B6A', S.premuto === 'minuti'); }
+    if (s === 'radio' && S.radio) {                     // il nome, che cosa sta facendo (o il volume mentre si regola), meno, play e piu'
+      const vol = S.t - S.volVt < 1.2, va = ['collego', 'suona'].includes(S.rs); const su = S.radios.length > 1 ? 302 : 316, logo = this.rete.r.pronti.get(S.radio.logo); let q = 62; if (logo) c.drawImage(logo.cv, Math.round(su - logo.cv.width / 2), Math.round(62 - logo.cv.height / 2)); else { do c.font = `700 ${q--}px Fredoka`; while (c.measureText(S.radio.nome).width > (S.radios.length > 1 ? 250 : 282) && q > 13); c.fillText(S.radio.nome, su, 84); } if (S.radios.length > 1) { c.fillStyle = ROSSO; c.beginPath(); c.moveTo(442, 48); c.lineTo(460, 64); c.lineTo(442, 80); c.fill(); }
+      c.font = '600 30px Fredoka'; c.fillStyle = !vol && S.rs === 'errore' ? ROSSO : '#2C7E93'; c.fillText(vol ? 'Volume ' + S.volV : S.rs === 'suona' && S.muto ? 'Muto' : { ferma: 'Spenta', collego: 'Mi collego…', suona: 'In diretta', errore: 'Non risponde' }[S.rs], logo ? su : 316, logo ? 133 : 124);
+      for (const [k, t] of [['r-', '−'], ['r+', '+']]) this.tasto(c, TASTI[k], t, '#2C7E93', S.premuto === k, 50); this.tasto(c, TASTI.rvai, va ? 'pausa' : 'suona', '#2E8B6A', S.premuto === 'rvai', 0, 1.5);
+    }
     if (s === 'impostazioni') {
       [['volV', 'voce'], ['luceG', 'sole'], ['luceN', 'luna']].forEach(([k, segno], i) => {
         for (const [q, t] of [['-', '−'], ['+', '+']]) this.tasto(c, TASTI[k + q], t, '#2C7E93', S.premuto === k + q, 50);
-        const y = 46 + i * 55; c.fillStyle = INK; c.save(); c.translate(244, y - 18); c.scale(1.5, 1.5); c.fill(new Path2D(SEGNI[segno])); c.restore(); c.font = '700 48px Fredoka'; c.fillText(k === 'volV' ? Math.min(S.volV, this.tettoV) : S[k], 337, y + 17);
+        const y = 40 + i * 43; c.fillStyle = INK; c.save(); c.translate(244, y - 18); c.scale(1.5, 1.5); c.fill(new Path2D(SEGNI[segno])); c.restore(); c.font = '700 48px Fredoka'; c.fillText(S[k], 337, y + 17);
       });
-      for (const [k, t] of [['ragazzo', 'Ragazzino'], ['bimbo', 'Bambino']]) this.tasto(c, TASTI[k], t, S.eta === k ? '#2E8B6A' : '#8A93A6', S.premuto === k, 25);
+      const parla = S.voce && S.voluta !== false; this.tasto(c, TASTI.eta, S.eta === 'bimbo' ? 'Bambino' : 'Ragazzino', '#2C7E93', S.premuto === 'eta', 27); this.tasto(c, TASTI.voce, parla ? 'Voce sì' : 'Voce no', parla ? '#2E8B6A' : '#8A93A6', S.premuto === 'voce', 27); this.tasto(c, TASTI.pulsante, S.pulsante ? 'Pulsantone sì' : 'Pulsantone no', S.pulsante ? '#2E8B6A' : '#8A93A6', S.premuto === 'pulsante', 27);
     }
     if (s === 'suona') { c.font = '700 50px Fredoka'; c.fillText('Tempo', 316, 88); c.fillText('scaduto!', 316, 138); c.font = '500 25px Fredoka'; c.fillText('Tocca per fermarmi', 316, 196); }
     if (s === 'bottiglia' && S.bottiglia) { c.save(); c.translate(206, 26); c.scale(.7, .7); tratti(c, S.bottiglia.tratti, 6); c.restore(); let q = 27; const t = `${S.bottiglia.da}: ${S.bottiglia.testo}`; do c.font = `600 ${q--}px Fredoka`; while (c.measureText(t).width > 284 && q > 14); c.fillText(t, 316, 216); }
     if (s === 'spedire') { c.save(); c.translate(219, 28); c.scale(.6, .6); tratti(c, S.dis.tratti, 7); c.restore(); this.tasto(c, TASTI.appendi, 'Appendi', '#2E8B6A', S.premuto === 'appendi'); this.tasto(c, TASTI.spedisci, 'Spedisci', '#2C7E93', S.premuto === 'spedisci'); }
     c.restore();
+  },
+  /* il Wi-Fi: com'e' messo, oppure il codice da inquadrare. Qui il codice e' finto: quello vero lo fa la scheda */
+  paginaRete(c, S) {
+    const T = (t, f, q, largo, x, y, col) => { do c.font = `${f} ${q--}px Fredoka`; while (c.measureText(t).width > largo && q > 13); c.fillStyle = col; c.fillText(t, x, y); }, p = S.portale;
+    if (p === 'aperto' || p === 'fallito' || p === 'telefono') {
+      const te = p === 'telefono', u = te ? 6 : 5, n = te ? 25 : 29;
+      const occhio = (x, y) => { for (const [X, Y] of [[0, 0], [n - 7, 0], [0, n - 7]]) { const a = x - X, b = y - Y; if (a >= -1 && a < 8 && b >= -1 && b < 8) { const d = Math.max(Math.abs(a - 3), Math.abs(b - 3)); return d !== 2 && d !== 4; } } return null; };
+      c.fillStyle = '#FFFFFF'; c.fillRect(168, 12, n * u + 20, n * u + 20); c.fillStyle = '#000000'; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (occhio(x, y) ?? (x * 7 + y * 13 + x * y) % 5 < 2) c.fillRect(178 + x * u, 22 + y * u, u, u);
+      const no = p === 'fallito'; (te ? ['Inquadra', 'ancora', 'col telefono'] : no ? ['Non va.', 'Password', 'giusta?'] : ['Inquadra', 'il codice', 'col telefono']).forEach((t, i) => T(t, 700, 27, 124, 400, 58 + i * 36, no ? ROSSO : INK)); if (te) { T('e scegli il tuo Wi-Fi', 600, 32, 290, 316, 199, INK); T('oppure apri 192.168.4.1', 600, 26, 290, 316, 229, INK); return; } T('Rete Alessio-0000', 600, 26, 290, 316, 199, INK); T('Password 12345678', 600, 26, 290, 316, 227, INK); return;
+    }
+    if (p) return T(p === 'cerco' ? 'Cerco le reti…' : 'Mi collego…', 700, 40, 282, 316, 128, INK); const q = this.rete.wifi === false ? 0 : 3;
+    T('Casa', 700, 50, 282, 316, 80, INK); T(q ? 'Segnale buono' : 'Non collegato', 600, 32, 282, 316, 132, q ? '#2E8B6A' : ROSSO); this.tasto(c, TASTI.cambia, 'Cambia rete', '#2C7E93', S.premuto === 'cambia', 32);
   },
   disegno(c, S) {
     const y = Math.round(this.m.disegno.x); if (y < -260) return; this.carta_appesa(c, y); c.save(); c.translate(0, y);
@@ -56,7 +74,7 @@ const Giochi = {
   /* davanti a tutto */
   sopra(c, S) {
     if (this.segnoA(S)) { const [x, y] = SEGNO_A; for (const [r, col] of [[25, '#FFF6E0'], [21, ROSSO]]) { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); } c.fillStyle = '#FFFFFF'; c.textAlign = 'center'; c.font = '700 34px Fredoka'; c.fillText('!', x, y + 12); }
-    if (S.scena === 'parla' && !S.locale) { const su = S.puntata === S.frase?.id; if (su) this.spillo(c, 316, 26, 1.1); else this.spillo(c, 440, 284, 1.15); }
+    if (S.scena === 'parla' && !S.locale && !S.sola) { const su = S.puntata === S.frase?.id; if (su) this.spillo(c, 316, 26, 1.1); else this.spillo(c, 440, 284, 1.15); }
     if (S.ciuccio) this.al.ciuccio(c, S.ciuccio.x, S.ciuccio.y - 4, 1.35);
     c.lineWidth = 2; for (const b of S.bolle) { c.strokeStyle = '#EAF8FF'; c.beginPath(); c.arc(Math.round(b.x), Math.round(b.y), b.r, 0, TAU); c.stroke(); c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(Math.round(b.x - b.r * .4), Math.round(b.y - b.r * .4), b.r * .2, 0, TAU); c.fill(); }
     c.strokeStyle = '#FFFFFF'; c.lineWidth = 2.6; c.lineCap = 'round'; for (const b of S.scoppi) { const u = (S.t - b.t) / .22; c.beginPath(); for (let i = 0; i < 8; i++) { const a = i * TAU / 8; c.moveTo(b.x + Math.cos(a) * b.r * (.8 + u * .5), b.y + Math.sin(a) * b.r * (.8 + u * .5)); c.lineTo(b.x + Math.cos(a) * b.r * (1 + u), b.y + Math.sin(a) * b.r * (1 + u)); } c.stroke(); }

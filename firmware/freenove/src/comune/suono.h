@@ -4,6 +4,9 @@ bool suonoAccendi();                                // dopo Wire.begin: il codec
 void suonoVolume(int v);                            // 0-100
 void suonoSuona(const int16_t *pcm, size_t n);      // 16 kHz mono; non aspetta la fine
 bool suonoOccupato();
+// Un suono continuo (la radio) sotto a tutto il resto: voce, suoni e microfono lo interrompono e poi riprende. dammi() rende n campioni mono, o 0.
+void suonoFlusso(size_t (*dammi)(int16_t *, size_t), int hz);      // nullptr = finito
+uint32_t suonoASecco();                             // quante volte il flusso non aveva niente da dare
 
 // La voce di una frase, che arriva a blocchi mentre gia' suona. Numero = id della frase.
 bool voceAccendi();
@@ -15,7 +18,9 @@ bool vocePronta();                                  // ce n'e' abbastanza per pa
 void voceParti(); void voceFerma();
 // Il microfono: acceso solo fra ascoltaInizia e ascoltaSpegni. La registrazione sta nella memoria della voce e non va mai in quella fissa.
 enum Ascolto { SPENTO, SENTE, FINITO, NULLA, INTERROTTO };      // NULLA: nessuno ha parlato
-bool ascoltaInizia(); void ascoltaFerma(); void ascoltaSpegni();
+bool ascoltaInizia(bool tenuto = false);            // tenuto: non finisce da solo nel silenzio, aspetta ascoltaFine (al massimo 15 secondi)
+void ascoltaFine();                                 // ha lasciato il tasto: basta cosi', quello che c'e' e' buono
+void ascoltaFerma(); void ascoltaSpegni();
 void ascoltaLibera();                               // la registrazione non serve piu': si cancella, e la memoria torna alla voce
 Ascolto ascoltaStato(); float ascoltaForza();       // quanto e' forte adesso, 0-1
 const uint8_t *ascoltaDati(); size_t ascoltaByte();

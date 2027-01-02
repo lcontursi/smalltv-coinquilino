@@ -787,6 +787,11 @@ class Coinquilino(hass.Hass):
                          level="WARNING")
             self.control, self.mcp = [], None                # la lista bianca la riempie scheda.py
             self.board = scheda.Scheda(self, a)
+        self.domande = None                                  # domande sulla casa: letture, Claude, appunti
+        if a.get("house_config") or a.get("house_notes"):
+            import domande                                   # chi non le usa non carica niente
+            qui = self._personal_path or os.path.normpath(str(self.app_dir))
+            self.domande = domande.Domande(self, a, os.path.dirname(os.path.abspath(qui)))
         # foto di famiglia (1.6): a tutto schermo, a giro
         self.photos_on = bool(a.get("photos", True))
         self.photo_every = float(a.get("photo_every_minutes", 30))      # 2.0: era 10
@@ -1013,6 +1018,7 @@ class Coinquilino(hass.Hass):
                  f"battute da Claude {'SI' if self.api_key else 'NO (frasi fisse)'}"
                  + (f" (al massimo {self.claude_per_hour}/ora, {self.claude_per_day}/giorno)"
                     if self.api_key else "")
+                 + (self.domande.come() if self.domande else "")
                  + ("" if self.token or self.panel else "; consiglio: imposta un token API sul cubo"))
 
     def _settings(self):
@@ -1727,17 +1733,22 @@ class Coinquilino(hass.Hass):
         if ls and ls["kind"] != "chat" and time.time() - ls["t"] < 600:
             self.carattere.segna(ls["kind"], "risposte")        # ha risposto a quello che ha detto
         answer, mood, cost = None, None, "free (fallback)" if self.api_key else "free"
-        ask = False                                             # la risposta chiede un si'/no
+        ask, lungo = False, None                                # la risposta chiede un si'/no; il resoconto
         command = self._pending_answer(text, sender) or self._todo_done(text) \
             or self._chat_command(text, sender)
         self._L("QUEUE", "free" if command else self._cost("chat"), "chat",
                 "chat.command" if command else "chat.message", f"{sender}: {text}")
         if command:
             answer, cost = command, "free"
-        elif self.api_key:
+        elif self.domande and self.domande.tocca(text) or self.api_key:
             try:
-                answer, mood, ask = self._chat_claude(text, sender, can_command, remote, citato)
-                if answer:
+                if self.domande and self.domande.tocca(text):
+                    answer, lungo = self.domande.chiedi(text)
+                else:
+                    answer, mood, ask = self._chat_claude(text, sender, can_command, remote, citato)
+                if isinstance(answer, tuple):                   # Claude ha voluto prima guardare la casa
+                    answer, lungo = answer
+                elif answer and not lungo:
                     cost = "paid"
                     if PROMESSA.search(answer):                 # promesso a parole, ma non salvato
                         self.log(f"promemoria promesso e non salvato: {answer}", level="WARNING")
@@ -1761,7 +1772,7 @@ class Coinquilino(hass.Hass):
         self._say_now(answer, "chat", cost=cost, voice=aloud)
         if reply:
             try:
-                reply(answer, ask)
+                reply(self.domande.manda(answer, lungo) if lungo else answer, ask)
             except Exception as e:
                 self.log(f"risposta non consegnata: {e}", level="WARNING")
         return answer
@@ -1798,19 +1809,27 @@ class Coinquilino(hass.Hass):
         data += self._casa_dati()
         if citato:
             data.append(f"{sender} sta rispondendo a questo messaggio: «{citato}»")
-        tools = [PROMEMORIA_TOOL]
+        guarda = []
+        if self.domande and self.domande.accese:
+            import domande
+            guarda = [domande.STRUMENTO]
+            task.append("Se per rispondere sulla casa i dati qui sotto non bastano usa lo strumento indaga_casa: non "
+                        "dire che non lo sai e non indovinare.")
+        tools = [PROMEMORIA_TOOL, *guarda]
         if can_command and self._control_on() and self.mcp:
             return self._chat_mcp(task, data, text, sender, remote)
         if can_command and self._control_on():
-            tools = [casa.TOOL, PROMEMORIA_TOOL]
+            tools = [casa.TOOL, PROMEMORIA_TOOL, *guarda]
             task.append("Se ti chiede di accendere, spegnere o regolare luci o clima tra quelli "
                         "elencati in 'La casa', usa lo strumento comanda_casa. Se ti chiede com'è "
                         "la casa (chi c'è, luci, temperature), rispondi con i dati.")
         data.append(f"Messaggio di {sender}: {text}")
         j = self._api(OUTPUT_RULE, task, data, "chat", 2500, stop="</frase>", tools=tools)
         segnato = self._promemoria_uso(j, sender)
-        use = next((b for b in j.get("content", []) if b.get("type") == "tool_use"
-                    and b.get("name") == casa.TOOL["name"]), None)
+        usi = {b.get("name"): b for b in j.get("content", []) if b.get("type") == "tool_use"}
+        use = usi.get(casa.TOOL["name"])
+        if guarda and not use and not segnato and (u := usi.get(guarda[0]["name"])):
+            return self.domande.chiedi(str((u.get("input") or {}).get("domanda") or text)[:500]), None, False
         if use and casa.TOOL in tools:             # solo se il comando gli era stato permesso
             answer, ask = self._house(use.get("input") or {}, sender, remote)
             return " ".join(x for x in (segnato, answer) if x), None, ask
@@ -4735,6 +4754,8 @@ class Coinquilino(hass.Hass):
         if cmd[0] == "ricorda":
             self.ricordi.add(cmd[1], "preferenza" if self.chat_from in cmd[1] else "fatto")
             self._mem_save()
+            if self.domande and self.domande.appunti:          # vale anche per le domande sulla casa
+                self.domande.ricorda(cmd[1])
             return "Me lo ricordo! " + random.choice(["Promesso!", "Lo tengo qui in testa.", "Non lo dimentico."])
         if cmd[0] == "dimentica":
             temi = [k for k in self.carattere.interessi_in(cmd[1]) if k not in self.carattere.bloccati]
@@ -4742,6 +4763,11 @@ class Coinquilino(hass.Hass):
                 self.carattere.blocca(k)
             n = self.ricordi.forget(cmd[1])
             self._mem_save()
+            if self.domande and self.domande.appunti and not temi:
+                r = self.domande.dimentica(cmd[1])
+                if isinstance(r, int) and r > 1:
+                    return f"Negli appunti della casa ne ho {r} che somigliano: dimmelo più preciso."
+                n = n or isinstance(r, str)
             if temi:
                 self._L("ACT", "free", "chat", "chat.command", f"interessi bloccati: {', '.join(temi)}")
                 return (f"Va bene: non parlo più di {', '.join(temi)}."
@@ -5121,14 +5147,16 @@ class Coinquilino(hass.Hass):
         return bool(self.msg) and now - self.msg["t0"] < len(self.msg["pages"]) * PAGE_SECS * 2 + 5
 
     # ------------------------------------------------------------------ spesa delle API
-    def _spend(self, usage, kind, batch=False):
-        """Quanto e' costata una chiamata: token x prezzo (batch a meta')."""
+    def _spend(self, usage, kind, batch=False, costo=None):
+        """Quanto e' costata una chiamata: token x prezzo (batch a meta'), o costo se lo si sa gia'."""
         u = usage or {}
         tin = (u.get("input_tokens") or 0) + 1.25 * (u.get("cache_creation_input_tokens") or 0) \
             + 0.1 * (u.get("cache_read_input_tokens") or 0)
         cost = (tin * self.price_in + (u.get("output_tokens") or 0) * self.price_out) / 1e6
         if batch:
             cost /= 2
+        if costo is not None:
+            cost = costo
         month, today = date.today().strftime("%Y-%m"), date.today().isoformat()
         a = self.mem.setdefault("api", {})
         if a.get("mese") != month:

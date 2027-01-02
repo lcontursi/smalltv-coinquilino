@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 QUI = Path(__file__).parent
-NOMI = ["settimana", "casa", "musica", "altro", "voce", "muta", "sole", "luna"]
+NOMI = ["settimana", "casa", "musica", "altro", "voce", "muta", "sole", "luna", "radio", "parlagli"]
 
 
 def arco(x0, y0, rx, ry, grande, verso, x1, y1):

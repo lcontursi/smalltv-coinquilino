@@ -11,14 +11,16 @@ const FOGLIO = { x: 316, y: 126, w: 312, h: 222 };        // il foglio: centro e
 const TASTI = { si: [162, 178, 148, 68], no: [322, 178, 148, 68], pausa: [396, 24, 66, 66], avanti: [396, 98, 66, 66], visto: [162, 178, 308, 68] };
 for (const [k, q] of [['via', 'si'], ['tieni', 'si'], ['appendi', 'si'], ['lascia', 'no'], ['ferma', 'no'], ['spedisci', 'no']]) TASTI[k] = TASTI[q];
 ['col0', 'col1', 'col2', 'gomma', 'fatto'].forEach((k, i) => { TASTI[k] = [164 + i * 62, 256, 58, 58]; });
-Object.assign(TASTI, { foto: [170, 24, 142, 62], disegno: [320, 24, 142, 62], timer: [170, 94, 292, 62], impostazioni: [170, 164, 292, 62], min5: [170, 24, 142, 62], min10: [320, 24, 142, 62], min15: [170, 94, 142, 62], min30: [320, 94, 142, 62], minuti: [170, 164, 292, 62] });
-['volV', 'luceG', 'luceN'].forEach((k, i) => { TASTI[k + '-'] = [170, 22 + i * 55, 68, 48]; TASTI[k + '+'] = [394, 22 + i * 55, 68, 48]; });
-Object.assign(TASTI, { ragazzo: [170, 187, 142, 48], bimbo: [320, 187, 142, 48] });
+Object.assign(TASTI, { foto: [170, 24, 142, 62], disegno: [320, 24, 142, 62], disegno_: [170, 24, 292, 62], timer: [170, 94, 292, 62], timer_: [170, 94, 142, 62], musica: [320, 94, 142, 62], 'r-': [170, 142, 70, 84], 'r+': [392, 142, 70, 84], rvai: [248, 142, 136, 84], impostazioni: [170, 164, 194, 62], wifi: [372, 164, 90, 62], cambia: [170, 164, 292, 62], min5: [170, 24, 142, 62], min10: [320, 24, 142, 62], min15: [170, 94, 142, 62], min30: [320, 94, 142, 62], minuti: [170, 164, 292, 62] });
+['volV', 'luceG', 'luceN'].forEach((k, i) => { TASTI[k + '-'] = [170, 20 + i * 43, 68, 39]; TASTI[k + '+'] = [394, 20 + i * 43, 68, 39]; });
+Object.assign(TASTI, { eta: [170, 149, 142, 38], voce: [320, 149, 142, 38], pulsante: [170, 192, 292, 38] });
 /* i segni della barra, in un quadrato di 24 (Material Design Icons, Apache 2.0) */
 const SEGNI = { sole: 'M12,6A6,6 0 0,1 18,12A6,6 0 0,1 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6M11,1H13V4H11V1M11,20H13V23H11V20M1,11H4V13H1V11M20,11H23V13H20V11M4.9,3.5L7,5.6L5.6,7L3.5,4.9L4.9,3.5M18.4,17L20.5,19.1L19.1,20.5L17,18.4L18.4,17M3.5,19.1L5.6,17L7,18.4L4.9,20.5L3.5,19.1M17,5.6L19.1,3.5L20.5,4.9L18.4,7L17,5.6Z',
   luna: 'M20.5,15A9.5,9.5 0 1,1 9,3.5A7.5,7.5 0 0,0 20.5,15Z',
   settimana: 'M19.35,10.04C18.67,6.59 15.64,4 12,4C9.11,4 6.6,5.64 5.35,8.04C2.34,8.36 0,10.91 0,14A6,6 0 0,0 6,20H19A5,5 0 0,0 24,15C24,12.36 21.95,10.22 19.35,10.04Z', casa: 'M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z',
   musica: 'M21,3V15.5A3.5,3.5 0 0,1 17.5,19A3.5,3.5 0 0,1 14,15.5A3.5,3.5 0 0,1 17.5,12C18.04,12 18.55,12.12 19,12.34V6.47L9,8.6V17.5A3.5,3.5 0 0,1 5.5,21A3.5,3.5 0 0,1 2,17.5A3.5,3.5 0 0,1 5.5,14C6.04,14 6.55,14.12 7,14.34V6L21,3Z',
+  parlagli: 'M12,2A3,3 0 0,1 15,5V11A3,3 0 0,1 12,14A3,3 0 0,1 9,11V5A3,3 0 0,1 12,2M19,11C19,14.53 16.39,17.44 13,17.93V21H11V17.93C7.61,17.44 5,14.53 5,11H7A5,5 0 0,0 12,16A5,5 0 0,0 17,11H19Z',
+  radio: 'M20,6A2,2 0 0,1 22,8V20A2,2 0 0,1 20,22H4A2,2 0 0,1 2,20V8C2,7.15 2.53,6.42 3.28,6.13L15.71,1L16.47,2.83L8.83,6H20M20,8H4V12H16V10H18V12H20V8M7,14A3,3 0 0,0 4,17A3,3 0 0,0 7,20A3,3 0 0,0 10,17A3,3 0 0,0 7,14Z',
   altro: 'M16,12A2,2 0 0,1 18,10A2,2 0 0,1 20,12A2,2 0 0,1 18,14A2,2 0 0,1 16,12M10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12M4,12A2,2 0 0,1 6,10A2,2 0 0,1 8,12A2,2 0 0,1 6,14A2,2 0 0,1 4,12Z',
   voce: 'M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.84 14,18.7V20.77C18,19.86 21,16.28 21,12C21,7.72 18,4.14 14,3.23M16.5,12C16.5,10.23 15.5,8.71 14,7.97V16C15.5,15.29 16.5,13.76 16.5,12M3,9V15H7L12,20V4L7,9H3Z',
   muta: 'M3,9H7L12,4V20L7,15H3V9M16.59,12L14,9.41L15.41,8L18,10.59L20.59,8L22,9.41L19.41,12L22,14.59L20.59,16L18,13.41L15.41,16L14,14.59L16.59,12Z' };
@@ -122,12 +124,17 @@ class Scena {
   /* le icone sul pavimento: quella della pagina aperta e' piena, con una lineetta; l'altoparlante c'e' sempre */
   barra(c, S) {
     const s = S.scena, n = this.n, y = Math.round(this.m.barra.x), col = mix('#FFF6E0', '#7A6238', n), una = (k, x, dy, su) => { c.save(); c.translate(x, 294 + dy); this.pz.usa(c, `icona ${k} ${su} ${n}`, 46, 52, c => { c.globalAlpha = su ? 1 : .62; c.save(); c.scale(1.25, 1.25); c.translate(-12, -12); c.fillStyle = col; c.fill(new Path2D(SEGNI[k])); c.restore(); if (su) { c.fillStyle = col; c.beginPath(); c.roundRect(-9, 19, 18, 4, 2); c.fill(); } }); c.restore(); };
-    if (y < 62 && s !== 'notte') ICONE.slice(0, 4).forEach((k, i) => una(k, ICONA_X(i), y, BARRA.includes(s) && attiva(s) === k));
-    if (!SENZA_CASSA.includes(s)) una(S.voce && S.voluta !== false && S.volV > 0 ? 'voce' : 'muta', cassaX(s), 0, false);
+    if (y < 62 && s !== 'notte') ICONE.slice(0, 4).forEach((k, i) => { if (S.sola && i < 2) { if (!i) return; k = 'settimana'; } if (i === 2 && S.radio) k = 'radio'; una(k, ICONA_X(i), y, BARRA.includes(s) && attiva(s, S) === k); });
+    if (!SENZA_CASSA.includes(s)) una(!S.muto && S.volV > 0 ? 'voce' : 'muta', cassaX(s), 0, false);
+  }
+  /* il pulsantone: la barra in alto, sullo schermo. Solo a riposo, se lo si vuole */
+  pulsantone(c, S) {
+    if (!S.pulsante || S.scena !== 'riposo') return; const [x, y, r] = PULSANTE, giu = S.pulsGiu; c.save(); c.translate(x, y + (giu ? 3 : 0));
+    this.pz.usa(c, `pulsantone ${giu} ${S.sola}`, r * 2 + 12, r * 2 + 12, c => { const p = new Path2D(); p.arc(0, 0, r, 0, TAU); this.carta(c, p, giu ? mix(ROSSO, INK, .25) : ROSSO, giu ? 1 : 4); c.scale(2.3, 2.3); c.translate(-12, -12); c.fillStyle = '#FFFFFF'; c.fill(new Path2D(SEGNI[S.sola ? 'voce' : 'parlagli'])); }); c.restore();
   }
   /* il volume mentre lo regoli, dove Alessio non c'e' */
   cartelloVoce(c, S) {
-    if (S.t - S.volVt > 1.2 || S.scena === 'impostazioni') return; const x = S.scena === 'riposo' ? 89 : 393, y = S.scena === 'riposo' ? 130 : 40, p = new Path2D(); p.roundRect(x - 68, y, 136, 122, 14); this.carta(c, p, '#FFF6E0', 4); c.fillStyle = INK; c.textAlign = 'center'; c.font = '700 72px Fredoka'; c.fillText(S.volV, x, y + 70); c.fillStyle = '#E3D3AE'; c.fillRect(x - 52, y + 90, 104, 12); c.fillStyle = ROSSO; c.fillRect(x - 52, y + 90, 1.04 * S.volV, 12);
+    if (S.t - S.volVt > 1.2 || ['impostazioni', 'radio'].includes(S.scena)) return; const x = S.scena === 'riposo' ? 89 : 393, y = S.scena === 'riposo' ? 130 : 40, p = new Path2D(); p.roundRect(x - 68, y, 136, 122, 14); this.carta(c, p, '#FFF6E0', 4); c.fillStyle = INK; c.textAlign = 'center'; c.font = '700 72px Fredoka'; c.fillText(S.volV, x, y + 70); c.fillStyle = '#E3D3AE'; c.fillRect(x - 52, y + 90, 104, 12); c.fillStyle = ROSSO; c.fillRect(x - 52, y + 90, 1.04 * S.volV, 12);
   }
   panni(c, S) {
     const y0 = this.m.panni.x; if (y0 < -262) return; const f = x => 26 + 14 * Math.sin(x / W * Math.PI);
@@ -175,7 +182,7 @@ class Scena {
     const n = fuori.length > 3 ? 2 : fuori.length; c.fillStyle = '#FFF6E0'; c.beginPath(); c.roundRect(170, 94, 292, fuori.length ? 14 + Math.min(3, fuori.length) * 33 : 48, 8); c.fill(); if (!fuori.length) return T('Tutto a posto', 126, 26, '#2E8B6A', 184);
     fuori.slice(0, n).forEach((t, i) => { c.fillStyle = ROSSO; c.beginPath(); c.arc(187, 118 + i * 33, 6, 0, TAU); c.fill(); T(t, 126 + i * 33, 23, INK, 201, 252); }); if (fuori.length > 3) T(`e altre ${fuori.length - 2} cose`, 126 + 66, 23, INK, 201, 252);
   }
-  tasto(c, [x, y, w, h], testo, col, giu, px = testo.length > 6 ? 30 : testo.length > 4 ? 33 : 38) { c.save(); c.translate(x + w / 2, y + h / 2 + (giu ? 3 : 0)); this.pz.usa(c, `tasto ${testo} ${giu} ${col}`, w + 12, h + 12, c => { const p = new Path2D(); p.roundRect(-w / 2, -h / 2, w, h, 16); this.carta(c, p, giu ? mix(col, '#26315A', .25) : col, giu ? 1 : 4); c.fillStyle = '#FFFFFF'; if (testo === 'fatto') { c.strokeStyle = '#FFFFFF'; c.lineWidth = 7; c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(-14, 1); c.lineTo(-4, 11); c.lineTo(15, -11); c.stroke(); } else if (testo === 'gomma') { c.strokeStyle = '#FFFFFF'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(-11, -11); c.lineTo(11, 11); c.moveTo(11, -11); c.lineTo(-11, 11); c.stroke(); } else if (testo === 'pausa') { c.fillRect(-12, -14, 8, 28); c.fillRect(4, -14, 8, 28); } else if (testo === 'suona' || testo === 'avanti') { const o = testo === 'avanti' ? -5 : 2; c.beginPath(); c.moveTo(o - 10, -15); c.lineTo(o + 14, 0); c.lineTo(o - 10, 15); c.fill(); if (testo === 'avanti') c.fillRect(10, -14, 6, 28); } else { c.font = `700 ${px}px Fredoka`; c.textAlign = 'center'; c.fillText(testo, 0, 13); } }); c.restore(); }
+  tasto(c, [x, y, w, h], testo, col, giu, px = testo.length > 6 ? 30 : testo.length > 4 ? 33 : 38, k = 1) { c.save(); c.translate(x + w / 2, y + h / 2 + (giu ? 3 : 0)); this.pz.usa(c, `tasto ${testo} ${giu} ${col} ${w} ${h}`, w + 12, h + 12, c => { const p = new Path2D(); p.roundRect(-w / 2, -h / 2, w, h, 16); this.carta(c, p, giu ? mix(col, '#26315A', .25) : col, giu ? 1 : 4); c.scale(k, k); c.fillStyle = '#FFFFFF'; if (testo === 'fatto') { c.strokeStyle = '#FFFFFF'; c.lineWidth = 7; c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(-14, 1); c.lineTo(-4, 11); c.lineTo(15, -11); c.stroke(); } else if (testo === 'gomma') { c.strokeStyle = '#FFFFFF'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(-11, -11); c.lineTo(11, 11); c.moveTo(11, -11); c.lineTo(-11, 11); c.stroke(); } else if (testo === 'pausa') { c.fillRect(-12, -14, 8, 28); c.fillRect(4, -14, 8, 28); } else if (testo === 'suona' || testo === 'avanti') { const o = testo === 'avanti' ? -5 : 2; c.beginPath(); c.moveTo(o - 10, -15); c.lineTo(o + 14, 0); c.lineTo(o - 10, 15); c.fill(); if (testo === 'avanti') c.fillRect(10, -14, 6, 28); } else { c.font = `700 ${px}px Fredoka`; c.textAlign = 'center'; c.fillText(testo, 0, 13); } }); c.restore(); }
   domanda(c, S) {
     const y = Math.round(this.m.domanda.x); if (y < -260 || !S.domanda) return; this.carta_appesa(c, y, 152); c.save(); c.translate(0, y); c.fillStyle = INK; c.font = '600 28px Fredoka'; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
     S.righeD.forEach((r, i) => c.fillText(r, 178, 64 + i * 33)); this.tasto(c, TASTI.si, 'Sì', '#2E8B6A', S.premuto === 'si'); this.tasto(c, TASTI.no, 'No', ROSSO, S.premuto === 'no'); c.restore();
@@ -206,7 +213,7 @@ class Scena {
       P('#FFFFFF', [36, 4], [-30, -20], [-18, 3]); P('#D5DEE8', [36, 4], [-18, 3], [-22, 20]); }); c.restore();
   }
   disegna(c, S) {
-    this.sfondo(c, S); this.appeso(c, S); this.barra(c, S); this.festa(c, S); this.sotto(c, S); this.aereo(c, S); this.panni(c, S); this.cifre(c, S);
+    this.sfondo(c, S); this.appeso(c, S); this.barra(c, S); this.pulsantone(c, S); this.festa(c, S); this.sotto(c, S); this.aereo(c, S); this.panni(c, S); this.cifre(c, S);
     this.casa(c, S); this.foto(c, S); this.musica(c, S); this.domanda(c, S); this.foglio(c, S); this.extra(c, S); this.disegno(c, S); this.al.disegna(c, S); this.sopra(c, S); this.cartelloVoce(c, S);
     if (S.scena === 'notte' && this.n > .3) { const x = this.al.m.x2.x - 40, y = this.al.m.y2.x - 92; c.fillStyle = '#8E84B0'; c.textAlign = 'center'; for (let i = 0; i < 3; i++) { const u = (S.t * .22 + i / 3) % 1; c.globalAlpha = Math.sin(u * Math.PI) * .8; c.font = `600 ${14 + Math.round(u * 4) * 4}px Fredoka`; c.fillText('z', Math.round(x - u * 34), Math.round(y - u * 62)); } c.globalAlpha = 1; }
     if (S.staccata) { c.save(); c.translate(BARRA.includes(S.scena) ? 128 : ['riposo', 'notte'].includes(S.scena) ? 236 : 210, 298); const a = 1 - .55 * this.n; c.globalAlpha = a; c.strokeStyle = '#FFF4DA'; c.lineWidth = 2.6; c.lineCap = 'round'; for (const r of [6, 12]) { c.beginPath(); c.arc(0, 6, r, -2.3, -.84); c.stroke(); } c.fillStyle = '#FFF4DA'; c.beginPath(); c.arc(0, 6, 2.2, 0, TAU); c.fill(); c.beginPath(); c.moveTo(-10, -8); c.lineTo(10, 10); c.stroke(); c.restore(); }

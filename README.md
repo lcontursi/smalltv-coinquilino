@@ -238,7 +238,16 @@ only chat answers and urgent alerts; the pages cube stays silent unless it is on
 its sentences as pages, with a neutral persona of its own), `voice_switch`, and a speaker and voice
 picked from the dashboard (`voice_player_select`, `voice_select`, `voices`). `voices` can also map
 names to engines (`{tts, language, options}`), and `voice_fallback` (one name or an ordered
-list) speaks when the engine fails.
+list) speaks when the engine fails (two run at home, with no account: `servizi/cosette`, Alessio's own voice, and the lighter `servizi/riccardo`).
+
+### Questions about the house
+
+With `house_config` (the Home Assistant folder, as AppDaemon sees it) Alessio answers questions such as "why was the light on?" or "any
+problems in the log?" by reading states, history, automations and the log. It never writes there, and people's names, keys and addresses
+are removed before anything leaves. Your own Claude Code on your PC does the thinking (`claude_code_url`, `claude_code_token`, see
+`servizi/indagini`); the API key is the fallback, at most about $0.15 a question. `house_notes` is what the house knows about itself: edit it by hand,
+or say "ricordati che…" and "dimentica…". `private_names` adds more names to remove, and whatever
+carries the Home Assistant label "Alessio no" (`house_hide_label`; entity, device or area) is not read.
 
 ### On the touch board (experimental)
 
@@ -248,6 +257,7 @@ weather, rooms, music and photos respond to touch, and holding him down lets you
 own token: `appdaemon.yaml` needs `http:` with `url: http://0.0.0.0:5050` and an `api:` line. Only the lights of the
 listed rooms can be switched (plus the music on screen). It speaks only while `voice_switch` is on, never at night.
 Speech and speech recognition go through Home Assistant (`voice_tts`, `stt_entity`, `ha_url`, `ha_token`).
+With `board_radio` it also plays internet radio from its own speaker, without Home Assistant.
 Gas, smoke, water and alarm alerts cover everything until someone taps «Ho visto» (seen); a gate left open is a single
 sentence (`board_alerts`). **This is not a safety system:** your real alarms must keep warning on their own.
 The `board_*` options are explained at the end of

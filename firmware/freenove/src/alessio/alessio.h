@@ -3,7 +3,8 @@
 
 struct Molla { float x = 0, v = 0, a = 0, k = 120, d = 14; void passo(float dt) { v += ((a - x) * k - v * d) * dt; x += v * dt; } };
 
-enum Scena { RIPOSO, SETTIMANA, CASA, MUSICA, ALTRO, FOTO, DISEGNO, TEMPI, IMPOSTA, PARLA, PENSA, ASCOLTA, DOMANDA, ORE, CARICA, SUONA, BOTTIGLIA, SPEDIRE, NOTTE, AVVISO };      // fino a IMPOSTA sono le pagine; TEMPI e IMPOSTA si aprono solo da ALTRO
+enum Scena { RIPOSO, SETTIMANA, CASA, MUSICA, ALTRO, FOTO, DISEGNO, TEMPI, IMPOSTA, WIFI_, RADIO, PARLA, PENSA, ASCOLTA, DOMANDA, ORE, CARICA, SUONA, BOTTIGLIA, SPEDIRE, NOTTE, AVVISO };      // fino a RADIO sono le pagine; TEMPI, IMPOSTA e WIFI_ si aprono solo da ALTRO, RADIO ha la sua icona; con la radio, MUSICA c'e' solo mentre suona la casa
+inline bool diMusica(Scena s) { return s == MUSICA || s == RADIO; }
 enum Festa { FERIALE, NATALE, COMPLEANNO, HALLOWEEN };
 enum Faccia { ALLEGRO, FELICE, STANCO, TRISTE, SORPRESO };
 struct Stato {                                      // quel che succede alla scheda

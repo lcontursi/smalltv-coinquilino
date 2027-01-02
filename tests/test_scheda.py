@@ -336,3 +336,80 @@ def test_niente_thread_dopo_la_chiusura(app):
     a.terminate()
     assert aspetta(lambda: not [t for t in threading.enumerate() if getattr(t, "_target", None) in (
         a.board._giro, a.board._lavora)])
+
+
+def test_riserva_della_voce(app, monkeypatch):
+    a = app(ha_url="http://casa.test", ha_token="finto", voice_language="Puck", voice_fallback=["Lite", "Riccardo"],
+            voices={n: {"tts": f"tts.{n.lower()}", "language": "it-IT"} for n in ("Puck", "Lite", "Riccardo")})
+    chieste, guasto, ora = [], {}, [1000.0]
+
+    class R:
+        status_code = 200
+
+        def __init__(self, motore):
+            self.motore, self.content = motore, wav(motore.encode().ljust(16), finta=True)
+
+        def json(self):
+            return {"path": "/" + self.motore}
+
+    def post(url, json, **k):
+        chieste.append(json["engine_id"])
+        return R(json["engine_id"])
+
+    def get(url, **k):
+        m = url.rsplit("/", 1)[1]
+        if m in guasto:
+            raise guasto[m]
+        return R(m)
+    monkeypatch.setattr(scheda.requests, "post", post)
+    monkeypatch.setattr(scheda.requests, "get", get)
+    monkeypatch.setattr(scheda.time, "time", lambda: ora[0])
+
+    def prova():
+        chieste.clear()
+        return (a.board._audio("Ciao") or b"").strip().decode(), list(chieste)
+    assert prova() == ("tts.puck", ["tts.puck"])
+    guasto["tts.puck"] = scheda.requests.ConnectionError()                  # frasi finite: la voce dopo
+    assert prova() == ("tts.lite", ["tts.puck", "tts.lite"])
+    assert prova() == ("tts.lite", ["tts.lite"])                            # per dieci minuti non la riprova
+    ora[0] += 601
+    guasto["tts.puck"] = scheda.requests.ReadTimeout()                      # senza rete: dritti all'ultima
+    assert prova() == ("tts.riccardo", ["tts.puck", "tts.riccardo"])
+    ora[0] += 601
+    guasto.clear()
+    assert prova()[0] == "tts.puck"                                         # e poi torna la sua
+    guasto.update({f"tts.{n}": scheda.requests.ConnectionError() for n in ("puck", "lite", "riccardo")})
+    assert prova()[0] == "" and prova() == ("", ["tts.riccardo"])           # resta scritta; l'ultima si prova sempre
+
+
+@pytest.mark.parametrize("dato, nome", [
+    ("radio24", "Radio24"), ("Virgin", "Virgin Radio"), ("Radio 24", "Radio24"), (None, None), ("boh", None),
+    ({"name": "Mia", "url": "http://esempio.it/r.mp3"}, "Mia"),
+    ({"name": "Mia", "url": "https://esempio.it/r.mp3"}, None),
+    ({"url": "http://esempio.it/r.mp3"}, None), ({"name": "Mia", "url": "http://" + "x" * 200}, None)])
+def test_radio(dato, nome):
+    r = scheda.scegli_radio(dato)
+    assert [x["nome"] for x in r] == ([nome] if nome else [])
+
+
+def test_loghi_delle_radio(app, tmp_path):
+    f = tmp_path / "mia.png"
+    img = Image.new("RGBA", (400, 300))
+    img.paste((200, 0, 0, 255), (100, 50, 300, 150))                        # il vuoto intorno si taglia
+    img.save(f)
+    a = app(board_radio=[{"name": "Mia", "url": "http://esempio.it/r.mp3", "logo": str(f)},
+                         {"name": "Rotta", "url": "http://esempio.it/s.mp3", "logo": str(tmp_path / "manca.png")},
+                         {"name": "Senza", "url": "http://esempio.it/t.mp3"}])
+    s = a.board
+    s.fermo.set()                                                           # via i fili della app: qui basta un giro
+    s.pezzi.clear()
+    s.fermo = SimpleNamespace(is_set=lambda: False, set=lambda: None,
+                              wait=lambda t: setattr(s.fermo, "is_set", lambda: True))
+    s._loghi()
+    p = s.pezzi["logo0"]
+    assert (p.largo, p.alto) == (168, 84)
+    assert [r["logo"] for r in s._radio()] == [p.id, None, None]
+
+
+def test_radio_piu_di_una():
+    assert [x["nome"] for x in scheda.scegli_radio(["virgin", "boh", "radio24"])] == ["Virgin Radio", "Radio24"]

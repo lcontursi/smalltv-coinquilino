@@ -6,6 +6,8 @@ import json
 import struct
 import zlib
 
+from PIL import Image
+
 VERSIONE = 1
 BLOCCO = 4096                                  # byte d'immagine per blocco
 TESTA = struct.Struct("<2sBBIII")              # "AL", versione, tipo, id (= crc), posizione, totale
@@ -13,6 +15,7 @@ TIPO_PEZZO, TIPO_SUONO, TIPO_ASCOLTO = 1, 2, 3
 MAX_SUONO = 900 * 1024                       # 28 secondi: di piu' la scheda non tiene
 MAX_ASCOLTO = 15 * 16000 * 2                  # 15 secondi dal microfono
 
+LOGO, CARTA = (250, 84), (0xFF, 0xF6, 0xE0)   # il posto del logo nella pagina della radio, e il colore sotto
 # Cosa puo' mandare la scheda: campo -> tipo. Tutto il resto si scarta.
 DALLA_SCHEDA = {
     "ciao": {"v": int, "token": str, "pezzi": list},
@@ -90,6 +93,17 @@ def rgb565(img):
         v = (px[i] >> 3) << 11 | (px[i + 1] >> 2) << 5 | px[i + 2] >> 3
         out[j], out[j + 1] = v >> 8, v & 255
     return bytes(out)
+
+
+def logo_radio(img):
+    """Il logo di una radio, grande quanto la pagina permette, sul colore del foglio."""
+    img = img.convert("RGBA")
+    img = img.crop(img.getchannel("A").getbbox())
+    k = min(LOGO[0] / img.width, LOGO[1] / img.height)
+    img = img.resize((max(1, round(img.width * k)), max(1, round(img.height * k))))
+    fondo = Image.new("RGB", img.size, CARTA)
+    fondo.paste(img, (0, 0), img)
+    return fondo
 
 
 def blocchi(tipo, numero, dati):

@@ -31,7 +31,8 @@ static void pagineCasa(Dati &d, const cJSON *piani) {
 }
 
 void datiLeggi(Dati &d, const cJSON *j) {
-  const cJSON *q, *m = v(j, "meteo"), *o = v(m, "ore"); uint32_t f = 2166136261u; auto segna = [&](const String &s) { for (const char *p = s.c_str();; p++) { f = (f ^ uint8_t(*p)) * 16777619u; if (!*p) break; } };
+  const cJSON *q; d.sola = cJSON_IsTrue(v(j, "sola")); d.radio.clear(); cJSON_ArrayForEach(q, v(j, "radio")) { const String n = testo(v(q, "nome"), 24), u = testo(v(q, "url")); if (n.length() && u.startsWith("http://") && u.length() <= 190 && d.radio.size() < 4) { d.logo[d.radio.size()] = id(v(q, "logo")); d.radio.push_back({n, u}); } }
+  const cJSON *m = v(j, "meteo"), *o = v(m, "ore"); uint32_t f = 2166136261u; auto segna = [&](const String &s) { for (const char *p = s.c_str();; p++) { f = (f ^ uint8_t(*p)) * 16777619u; if (!*p) break; } };
   d.dal = testo(v(m, "dal"), 10); d.settimana.clear(); cJSON_ArrayForEach(q, v(m, "settimana")) if (d.settimana.size() < 7) {
     auto n = [&](int i, int a, int b, int se) { return numero(cJSON_GetArrayItem(q, i), a, b, se); }; Giorno g; g.mx = n(0, -60, 60, 0); g.mn = n(1, -60, 60, 0); g.cielo = cieloDa(cJSON_GetStringValue(cJSON_GetArrayItem(q, 2)));
     g.acqua = n(3, 0, 100, -1); g.vento = n(4, 0, 400, -1); g.alba = n(5, 0, 1439, -1); g.tramonto = n(6, 0, 1439, -1); d.settimana.push_back(g);
