@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="token" content="%TOKEN%"><title>Alessio 2.0: simulatore</title><link rel="stylesheet" href="stile.css"></head>
+<body>
+<header><h1>Alessio 2.0: simulatore della scheda da 3,5"</h1><p id="rete" role="status">Mi collego…</p></header>
+<main>
+<section id="sinistra">
+  <div id="cornice"><canvas id="tela" width="480" height="320" aria-label="Schermo della scheda: usa il mouse come un dito"></canvas></div>
+  <div class="riga" id="misure"><button data-z="1">1:1</button><button data-z="1.6">Grande</button><button data-z="2">2:1</button><button data-z="vera">Grandezza reale</button><button id="png">Salva PNG</button></div>
+  <div id="taratura" hidden><label>Taratura: allarga la barra finché è lunga come una carta di credito (85,6 mm)<input type="range" id="mm" min="2.5" max="9" step="0.01"></label><div id="barra"></div></div>
+  <form id="voce" class="riga"><input id="detto" maxlength="300" placeholder="Sulla pagina niente microfono: tieni premuto Alessio, poi scrivi" aria-label="Testo al posto del microfono"><button>Parlagli</button><button type="button" id="riascolta">Riascolta il microfono</button></form><p id="capito" class="nota" role="status"></p>
+  <div class="nota"><b>Col dito</b><ul>
+<li><b>Sole o nuvola:</b> toccalo per il meteo completo, trascinalo a destra per le ore dopo.</li>
+<li><b>Alessio:</b> toccalo, strofinalo piano o in fretta, prendilo in mano. Tienilo premuto per parlargli.</li>
+<li><b>Bambino:</b> togligli il ciuccio e ridaglielo. Due tocchi: cucù.</li>
+<li><b>Icone in basso:</b> meteo, casa, musica, altro (foto, disegno, timer, impostazioni, Wi-Fi) e voce. L'ora piccola torna all'inizio. A riposo compaiono al primo tocco.</li>
+<li><b>Altoparlante:</b> toccalo per il muto di tutta la scheda, trascinalo per il volume. La voce di Alessio si accende e si spegne in Impostazioni.</li>
+<li><b>Ora grande:</b> tirala giù e carichi il timer.</li>
+<li><b>Foglio:</b> in su è letto, in giù lo strappi, la puntina vuol dire «ricordatelo».</li>
+<li><b>Cielo vuoto:</b> toccalo e Alessio fa le bolle. Scoppiale.</li>
+<li><b>Casa:</b> tocca una finestra per la luce, tienila premuta per sapere com'è la stanza. Con la casa grande trascina in giù o in su per cambiare piano.</li>
+<li><b>Musica:</b> gira il disco, trascina la copertina per il volume.</li>
+<li><b>Radio:</b> play e volume; tocca il nome per cambiarla. La musica di casa compare da sola quando suona, e allora c'è anche in Altro. Qui è muta: la suona solo la scheda vera.</li>
+<li><b>Impostazioni:</b> volume, luce di giorno e luce di notte con meno e più; ragazzino o bambino; voce di Alessio.</li>
+<li><b>Di lato, nel vuoto:</b> cambi pagina, come con le icone.</li></ul></div>
+</section>
+<section id="comandi"></section>
+</main>
+<section id="indagine" hidden><h2 id="indagineT"></h2><pre id="resoconto" tabindex="0"></pre></section>
+<section id="claude" hidden><h2>Cosa riceverebbe Claude</h2><p id="livelli"></p><div class="due"><div><h3 id="riassuntoT"></h3><pre id="riassunto" tabindex="0"></pre></div><div><h3 id="letturaT"></h3><pre id="lettura" tabindex="0"></pre></div></div><p id="oggi"></p><p class="nota">Claude c'è solo per le indagini («perché…», «controlla…») nella casa a tre livelli e per tutte le domande alla casa vera, se collegata. Le altre risposte le dà un programma che riconosce solo stanza e tipo di oggetto. I token sono stimati (3,5 caratteri l'uno).</p></section>
+<section id="numeri"></section>
+<p class="nota"><b>Cosa non simula:</b> la velocità vera dello schermo e del processore, i colori e la luminosità del pannello, l'audio (la voce e il microfono ci sono solo sulla scheda vera; «Riascolta» fa sentire l'ultima frase detta alla scheda), la qualità del Wi-Fi, la precisione del tocco. Casa, luci, musica, foto, previsioni, risposte e bottiglia sono finte.</p>
+<script src="base.js"></script><script src="rete.js"></script><script src="alessio.js"></script><script src="scena.js"></script><script src="giochi.js"></script><script src="gesti.js"></script><script src="scheda.js"></script><script src="pagina.js"></script>
+</body></html>

@@ -41,8 +41,8 @@ def quadro(img, w=W, h=H):
 class Album:
     """Cartella con le foto gia' preparate (PNG 220x180) e un indice per il giro."""
 
-    def __init__(self, cartella, massimo=50):
-        self.dir, self.massimo = cartella, max(1, int(massimo))
+    def __init__(self, cartella, massimo=50, misura=(W, H)):
+        self.dir, self.massimo, self.misura = cartella, max(1, int(massimo)), misura
         os.makedirs(self.dir, exist_ok=True)
         self._stato = os.path.join(self.dir, "giro.json")
         self._scartate = set()                  # file non validi o non cancellabili: non riprovare
@@ -93,7 +93,7 @@ class Album:
         while os.path.exists(os.path.join(self.dir, nome)):         # stesso millesimo: il successivo
             ms = (ms + 1) % 1000
             nome = f"{base}-{ms:03d}.png"
-        quadro(img).save(os.path.join(self.dir, nome), optimize=True)
+        quadro(img, *self.misura).save(os.path.join(self.dir, nome), optimize=True)
         tutte = self.foto()
         for vecchia in tutte[:max(0, len(tutte) - self.massimo)]:   # oltre il massimo: via le piu' vecchie
             os.remove(os.path.join(self.dir, vecchia))
@@ -116,6 +116,11 @@ class Album:
         nome = dopo[0] if dopo else tutte[0]
         self.mostrata(nome)
         return nome, Image.open(os.path.join(self.dir, nome)).convert("RGB")
+
+    def ultima(self):
+        """Il nome dell'ultima foto mostrata, o della piu' recente; None se l'album e' vuoto."""
+        tutte, u = self.foto(), self._leggi().get("ultima")
+        return u if u in tutte else tutte[-1] if tutte else None
 
     def mostrata(self, nome):
         try:

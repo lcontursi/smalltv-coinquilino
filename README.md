@@ -238,7 +238,30 @@ only chat answers and urgent alerts; the pages cube stays silent unless it is on
 its sentences as pages, with a neutral persona of its own), `voice_switch`, and a speaker and voice
 picked from the dashboard (`voice_player_select`, `voice_select`, `voices`). `voices` can also map
 names to engines (`{tts, language, options}`), and `voice_fallback` (one name or an ordered
-list) speaks when the engine fails.
+list) speaks when the engine fails (two run at home, with no account: `servizi/cosette`, Alessio's own voice, and the lighter `servizi/riccardo`).
+
+### Questions about the house
+
+With `house_config` (the Home Assistant folder, as AppDaemon sees it) Alessio answers questions such as "why was the light on?" or "any
+problems in the log?" by reading states, history, automations and the log. It never writes there, and people's names, keys and addresses
+are removed before anything leaves. Your own Claude Code on your PC does the thinking (`claude_code_url`, `claude_code_token`, see
+`servizi/indagini`); the API key is the fallback, at most about $0.15 a question. `house_notes` is what the house knows about itself: edit it by hand,
+or say "ricordati che…" and "dimentica…". `private_names` adds more names to remove, and whatever
+carries the Home Assistant label "Alessio no" (`house_hide_label`; entity, device or area) is not read.
+
+### On the touch board (experimental)
+
+With `display: board` Alessio lives on a 3.5-inch Freenove ESP32-S3 touch board (FNK0104N) instead of the cube:
+weather, rooms, music and photos respond to touch, and holding him down lets you talk. The board's program is in
+[`firmware/freenove/`](firmware/freenove/LEGGIMI.md). The board connects by itself to AppDaemon's port 5050 with its
+own token: `appdaemon.yaml` needs `http:` with `url: http://0.0.0.0:5050` and an `api:` line. Only the lights of the
+listed rooms can be switched (plus the music on screen). It speaks only while `voice_switch` is on, never at night.
+Speech and speech recognition go through Home Assistant (`voice_tts`, `stt_entity`, `ha_url`, `ha_token`).
+With `board_radio` it also plays internet radio from its own speaker, without Home Assistant.
+Gas, smoke, water and alarm alerts cover everything until someone taps «Ho visto» (seen); a gate left open is a single
+sentence (`board_alerts`). **This is not a safety system:** your real alarms must keep warning on their own.
+The `board_*` options are explained at the end of
+[`examples/coinquilino_personale.yaml`](examples/coinquilino_personale.yaml).
 
 ### Pages mode (no character)
 
@@ -387,6 +410,8 @@ that is well under a dollar a month; the app counts it for you (`sensor.*_costo_
 - Aircraft: [adsb.lol](https://adsb.lol) (ODbL) and [adsb.fi](https://adsb.fi); routes: [adsbdb](https://www.adsbdb.com)
 - Fonts: Fredoka and Silkscreen from Google Fonts, bundled in `apps/coinquilino/fonts/` (SIL Open Font License, texts alongside)
 - Character lines by [Claude](https://www.anthropic.com/claude) (Anthropic API)
+
+Working on it with others: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

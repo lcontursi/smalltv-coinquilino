@@ -191,6 +191,7 @@ feeds:                                 # notizie: feed RSS, ognuno con la sua et
 # voice_language: Gemini Leda          # con voices per nome: la voce di partenza
 # voice_fallback: Elsa                 # 3.14: parla lei se il motore non risponde (serve ha_mcp_url e ha_mcp_token)
 #                                      # 3.14.1: anche un elenco, provato in ordine: [Gemini Lite, Elsa]
+#                                      # in casa, senza account: servizi/cosette (Alessio) o servizi/riccardo
 
 # ------------------------------------------------------------------ cameretta, schermate, casa (2.0)
 # scenes: true                         # la cameretta cambia ogni giorno (stagione, calendario, mensola)
@@ -297,3 +298,50 @@ feeds:                                 # notizie: feed RSS, ognuno con la sua et
 #   tips:                              # le righe in fondo alla principale (dopo meteo e secondo impegno)
 #     - "Slalom: guarda avanti"
 #     - "Casco allacciato, sempre"
+
+# ---- Le domande sulla casa («perché la luce è accesa?», «ci sono problemi nel log?»)
+# Alessio legge la cartella di Home Assistant, senza scriverci, e fa ragionare Claude. I nomi delle persone, le chiavi e gli
+# indirizzi si tolgono prima. Chi è dove, telecamere e calendari non si leggono. Basta una delle due: Claude Code o la chiave API.
+# house_config: /homeassistant          # la cartella con configuration.yaml e home-assistant_v2.db, vista da AppDaemon
+# house_notes: appunti-casa.md          # quello che Home Assistant non sa (examples/appunti-casa.md), accanto a questo file:
+#                                       # si cambia a mano o con «ricordati che...» e «dimentica...»
+# private_names: [Rossi]                # altri nomi e cognomi da togliere, oltre a quelli delle persone di Home Assistant
+# house_hide_label: Alessio no          # etichetta di Home Assistant per quello che non deve leggere mai: su un oggetto, un
+#                                       # dispositivo o una stanza. Il nome può comparire lo stesso nel testo di un'automazione o del log
+# claude_code_url: http://192.168.1.60:10230   # il tuo Claude Code sul tuo PC (servizi/indagini/LEGGIMI.md)
+# claude_code_token: !secret alessio_indagini  # almeno 16 caratteri, lo stesso del PC
+# Senza claude_code_url, o se il PC è spento, usa anthropic_api_key con Sonnet: al massimo circa 0,15 $ a domanda.
+
+# ---- Alessio sulla scheda da 3,5 pollici col dito (Freenove FNK0104N, firmware/freenove/)
+# La scheda si collega da sola ad AppDaemon: in appdaemon.yaml servono "http:" con url http://0.0.0.0:5050
+# e una riga "api:" (senza, AppDaemon 4.6 tiene spenta la porta). Con la scheda control e ha_mcp_url non
+# valgono: si comandano solo le luci delle sue stanze, la musica mostrata e l'interruttore della voce.
+# display: board
+# board_token: !secret alessio_scheda   # almeno 16 caratteri, lo stesso dato alla scheda con collega.py
+# board_route: alessio                  # l'indirizzo per la scheda: http://...:5050/app/alessio
+# board_look: bimbo                     # bimbo | ragazzo (senza: bimbo sotto i 7 anni di age)
+# board_label: Alessio                  # le stanze si leggono da Home Assistant: luci e un termometro con questa
+#                                       # etichetta, raggruppati per stanza e piano
+# board_floors: [Piano terra, Primo piano]   # i piani dal basso in alto (senza: l'ordine di Home Assistant)
+# board_rooms:                          # oppure a mano, invece dell'etichetta
+#   - name: Studio
+#     floor: Primo piano
+#     temperature: sensor.studio_temperatura      # o un climate
+#     lights: [light.studio]            # solo light.*: tutto il resto si rifiuta
+# Gli avvisi di casa: con l'etichetta bastano gas, fumo, monossido, acqua e centrale d'allarme (urgenti), porte e
+# cancelli aperti da 10 minuti (una frase). Il resto si scrive qui. Alessio legge soltanto: non comanda niente.
+# board_alerts:
+#   - binary_sensor.gas_cucina          # dal suo tipo si capisce gia' tutto
+#   - entity: switch.allarme
+#     state: "off"                      # senza: on (lock: unlocked, cover: open)
+#     minutes: 5                        # dopo quanto
+#     text: L'allarme è spento
+#     level: avviso                     # urgente = cartello finche' non si tocca «Ho visto»; avviso = una frase, mai di notte
+#     room: Ingresso                    # facoltativo
+# board_radio: radio24                  # radio24 | virgin | [virgin, radio24]: toccando il nome si cambia. Un'altra:
+#   - {name: La mia radio, url: http://esempio.it/radio.mp3, logo: http://esempio.it/logo.png}
+#   url: solo http, MP3 o AAC; la suona la scheda da sola. logo: facoltativo, indirizzo o file; senza, si vede il nome
+# voice_switch: input_boolean.voce_alessio   # la scheda parla solo se e' "on", e mai di notte
+# ha_url: http://192.168.1.10:8123      # con ha_token: per la voce, le parole e le copertine
+# ha_token: !secret ha_token            # (senza, vale ha_mcp_token)
+# stt_entity: stt.faster_whisper        # chi capisce le parole dette al microfono; in italiano almeno "small"

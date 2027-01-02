@@ -243,7 +243,29 @@ niente chiacchiere, solo risposte in chat e avvisi urgenti; il cubo a pagine sta
 è acceso, e allora mostra le sue frasi come pagine, con una personalità neutra sua),
 `voice_switch`, e altoparlante e voce scelti dalla plancia (`voice_player_select`, `voice_select`,
 `voices`; con `voices` a nomi ogni voce ha il suo motore, `{tts, language, options}`, e
-`voice_fallback` (un nome o un elenco in ordine) parla se il motore non risponde).
+`voice_fallback` (un nome o un elenco in ordine) parla se il motore non risponde; due girano in casa e senza account: `servizi/cosette`, la voce di Alessio, e `servizi/riccardo`, più leggera).
+
+### Domande sulla casa
+
+Con `house_config` (la cartella di Home Assistant, come la vede AppDaemon) Alessio risponde a domande come «perché la luce era accesa?» o
+«ci sono problemi nel log?» leggendo stati, storia, automazioni e registro. Non ci scrive mai, e nomi delle persone, chiavi e indirizzi si
+tolgono prima che qualcosa esca. A ragionare è il tuo Claude Code sul tuo PC (`claude_code_url`, `claude_code_token`, vedi
+`servizi/indagini`); la chiave API fa da riserva, al massimo circa 0,15 $ a domanda. `house_notes` è la memoria della casa: si cambia a mano, o
+dicendo «ricordati che…» e «dimentica…». `private_names` aggiunge altri nomi da togliere, e quello che
+ha in Home Assistant l'etichetta «Alessio no» (`house_hide_label`; oggetto, dispositivo o stanza) non si legge.
+
+### Sulla scheda col dito (sperimentale)
+
+Con `display: board` Alessio vive su una scheda Freenove ESP32-S3 da 3,5 pollici (FNK0104N) invece che sul
+cubo: meteo, stanze, musica e foto si toccano, e tenendolo premuto si può parlare. Il programma della scheda è
+in [`firmware/freenove/`](firmware/freenove/LEGGIMI.md). La scheda si collega da sola alla porta 5050 di
+AppDaemon con il suo token: in `appdaemon.yaml` servono `http:` con `url: http://0.0.0.0:5050` e una riga `api:`.
+Si comandano solo le luci delle stanze indicate (più la musica mostrata). Parla solo se `voice_switch` è acceso,
+mai di notte. La voce e le parole passano da Home Assistant (`voice_tts`, `stt_entity`, `ha_url`, `ha_token`).
+Con `board_radio` suona anche la radio dal suo altoparlante, senza passare da Home Assistant.
+Gas, fumo, acqua e allarme passano davanti a tutto finché non si tocca «Ho visto»; un cancello rimasto aperto è una
+frase sola (`board_alerts`). **Non è un sistema di sicurezza:** gli allarmi veri devono continuare ad avvisare da soli.
+Le opzioni `board_*` sono spiegate in fondo a [`examples/coinquilino_personale.yaml`](examples/coinquilino_personale.yaml).
 
 ### Modalità a pagine (senza personaggio)
 
@@ -395,6 +417,8 @@ resta ben sotto il dollaro al mese; il conto lo tiene l'app (`sensor.*_costo_api
 - Aerei: [adsb.lol](https://adsb.lol) (ODbL) e [adsb.fi](https://adsb.fi); rotte: [adsbdb](https://www.adsbdb.com)
 - Font: Fredoka e Silkscreen da Google Fonts, inclusi in `apps/coinquilino/fonts/` (SIL Open Font License, testi accanto)
 - Frasi del personaggio: [Claude](https://www.anthropic.com/claude) (API Anthropic)
+
+Per lavorarci insieme: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licenza
 

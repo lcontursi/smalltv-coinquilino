@@ -63,6 +63,7 @@ import pagine
 import mente
 import meteo
 import riscaldamento
+import scheda
 
 CHARACTERS = {"bandit": bandit, "alessio": alessio, "pagine": pagine}
 
@@ -516,7 +517,10 @@ class Coinquilino(hass.Hass):
         self.inst = getattr(self, "name", None) or "coinquilino"     # nome dell'istanza in apps.yaml
         a = self.cfg = self._settings()
         # 3.8: display: panel = nessun cubo; il personaggio vive nella plancia (frasi, chat, anteprima)
-        self.panel = str(a.get("display") or "cube").lower() == "panel"
+        # display: board = la scheda da 3,5 pollici col dito (scheda.py): si collega lei, niente host
+        mostra = str(a.get("display") or "cube").lower()
+        self.panel = mostra in ("panel", "board")
+        self.board = None
         self.say_events = bool(a.get("say_events", True))   # 3.8: coinquilino_say senza destinatario
         if not a.get("host") and not self.panel:
             self.log("manca 'host' (l'IP del cubo): mettilo nel file personale o nell'istanza "
@@ -777,6 +781,17 @@ class Coinquilino(hass.Hass):
             self.mcp = hamcp.Client(str(a["ha_mcp_url"]), str(a["ha_mcp_token"]))
         elif a.get("ha_mcp_url"):
             self.log("ha_mcp_url senza ha_mcp_token: i comandi con MCP restano spenti", level="WARNING")
+        if mostra == "board":
+            if self.control or self.mcp:
+                self.log("scheda: control e ha_mcp_url non valgono: si comandano solo le luci delle stanze",
+                         level="WARNING")
+            self.control, self.mcp = [], None                # la lista bianca la riempie scheda.py
+            self.board = scheda.Scheda(self, a)
+        self.domande = None                                  # domande sulla casa: letture, Claude, appunti
+        if a.get("house_config") or a.get("house_notes"):
+            import domande                                   # chi non le usa non carica niente
+            qui = self._personal_path or os.path.normpath(str(self.app_dir))
+            self.domande = domande.Domande(self, a, os.path.dirname(os.path.abspath(qui)))
         # foto di famiglia (1.6): a tutto schermo, a giro
         self.photos_on = bool(a.get("photos", True))
         self.photo_every = float(a.get("photo_every_minutes", 30))      # 2.0: era 10
@@ -934,7 +949,7 @@ class Coinquilino(hass.Hass):
         self.preview_secs = float(a.get("preview_seconds", 2 if self.panel else 30))
         self._preview_wait = None           # 3.5.1: fotogramma da salvare appena passano i 30 secondi
         self.run_every(self._publish_state, "now+35", 300)
-        self.run_every(self._bg, "now+10", 15 * 60, job="_weather")
+        self.run_every(self._bg, "now+1" if self.board else "now+10", 15 * 60, job="_weather")
         if self.pagine:
             self.run_every(self._bg, "now+50", 30 * 60, job="_pg_curio")    # la curiosita' del giorno
             if self.pg.curio_alessio:
@@ -953,7 +968,8 @@ class Coinquilino(hass.Hass):
         self.album = None
         if self.photos_on:
             try:
-                self.album = foto.Album(self._album_dir(), self.photo_max)
+                self.album = foto.Album(self._album_dir(), self.photo_max,
+                                        scheda.FOTO if self.board else (foto.W, foto.H))
                 self.log(f"foto: album in {self.album.dir} ({len(self.album.foto())} foto)")
                 self.run_every(self._bg, "now+75", 60, job="_photo_turn")
                 self.run_in(self._photo_options, 5)
@@ -993,12 +1009,17 @@ class Coinquilino(hass.Hass):
             self.run_in(self._voice_options_fill, 30)          # 3.8.1: i menu delle voci
         # da Home Assistant: Strumenti per sviluppatori > Eventi > coinquilino_say
         self.listen_event(self._say_event, "coinquilino_say")
-        dove = "pannello" if self.panel else f"cubo {self.host}"
+        if self.board:
+            self.board.avvia()
+            if self.album and (f := self.album.ultima()):
+                self.board.foto(self.album.apri(f))
+        dove = "scheda" if self.board else "pannello" if self.panel else f"cubo {self.host}"
         self.log(f"coinquilino {VERSION} pronto ({self.char_name}): {dove}, persone {persons}, "
                  f"battute da Claude {'SI' if self.api_key else 'NO (frasi fisse)'}"
                  + (f" (al massimo {self.claude_per_hour}/ora, {self.claude_per_day}/giorno)"
                     if self.api_key else "")
-                 + ("" if self.token else "; consiglio: imposta un token API sul cubo"))
+                 + (self.domande.come() if self.domande else "")
+                 + ("" if self.token or self.panel else "; consiglio: imposta un token API sul cubo"))
 
     def _settings(self):
         """Impostazioni: valori predefiniti < file personale < istanza in apps.yaml.
@@ -1280,13 +1301,16 @@ class Coinquilino(hass.Hass):
             r = requests.get("https://api.open-meteo.com/v1/forecast", timeout=20, params={
                 "latitude": lat, "longitude": lon, "timezone": "auto",
                 "current": "temperature_2m,precipitation,weather_code",
-                "hourly": "temperature_2m,precipitation_probability,precipitation,wind_gusts_10m",
+                "hourly": "temperature_2m,precipitation_probability,precipitation,wind_gusts_10m"
+                          + (",weather_code" if self.board else ""),
                 "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,"
                          "wind_gusts_10m_max,precipitation_sum,weather_code,sunrise,sunset",
                 # 2.0: anche la settimana passata, per i confronti (meteo.py)
-                "past_days": 7, "forecast_days": 7 if self.pagine else 4})
+                "past_days": 7, "forecast_days": 7 if self.pagine or self.board else 4})
             r.raise_for_status()
             w = self.forecast = r.json()
+            if self.board:
+                self.board.sporca()
         except Exception as e:
             self.log(f"meteo non disponibile: {e}", level="WARNING")
             return
@@ -1559,6 +1583,8 @@ class Coinquilino(hass.Hass):
     # ================================================================== memoria
     def terminate(self):
         """AppDaemon ferma l'app (riavvio, file cambiati): si salva tutto, chiacchiere comprese."""
+        if getattr(self, "board", None):
+            self.board.ferma()
         try:
             self._mem_save()
         except Exception as e:
@@ -1670,6 +1696,8 @@ class Coinquilino(hass.Hass):
             return
         a = near[0]
         self.plane_until = time.time() + 90           # si vede alla finestra, Alessio guarda su
+        if self.board:
+            self.board.aereo(a)
         if a["hex"] in self.plane_told or time.time() - self.last_plane_told < self.plane_gap:
             return
         if not self._plane_ok():
@@ -1705,17 +1733,22 @@ class Coinquilino(hass.Hass):
         if ls and ls["kind"] != "chat" and time.time() - ls["t"] < 600:
             self.carattere.segna(ls["kind"], "risposte")        # ha risposto a quello che ha detto
         answer, mood, cost = None, None, "free (fallback)" if self.api_key else "free"
-        ask = False                                             # la risposta chiede un si'/no
+        ask, lungo = False, None                                # la risposta chiede un si'/no; il resoconto
         command = self._pending_answer(text, sender) or self._todo_done(text) \
             or self._chat_command(text, sender)
         self._L("QUEUE", "free" if command else self._cost("chat"), "chat",
                 "chat.command" if command else "chat.message", f"{sender}: {text}")
         if command:
             answer, cost = command, "free"
-        elif self.api_key:
+        elif self.domande and self.domande.tocca(text) or self.api_key:
             try:
-                answer, mood, ask = self._chat_claude(text, sender, can_command, remote, citato)
-                if answer:
+                if self.domande and self.domande.tocca(text):
+                    answer, lungo = self.domande.chiedi(text)
+                else:
+                    answer, mood, ask = self._chat_claude(text, sender, can_command, remote, citato)
+                if isinstance(answer, tuple):                   # Claude ha voluto prima guardare la casa
+                    answer, lungo = answer
+                elif answer and not lungo:
                     cost = "paid"
                     if PROMESSA.search(answer):                 # promesso a parole, ma non salvato
                         self.log(f"promemoria promesso e non salvato: {answer}", level="WARNING")
@@ -1725,6 +1758,8 @@ class Coinquilino(hass.Hass):
                 answer = f"Per adesso ho chiacchierato abbastanza, {self.owner}: riprova più tardi!"
             except Exception as e:
                 self.log(f"Claude non risponde alla chat: {e}", level="WARNING")
+        elif self.board:
+            answer = "A questa domanda non so rispondere: manca la chiave di Claude."
         if not answer:
             answer = f"Non riesco a pensare adesso... riprova tra un po', {self.owner}!"
         self.mem["chat"].append({"t": datetime.now().isoformat(timespec="minutes"),
@@ -1737,7 +1772,7 @@ class Coinquilino(hass.Hass):
         self._say_now(answer, "chat", cost=cost, voice=aloud)
         if reply:
             try:
-                reply(answer, ask)
+                reply(self.domande.manda(answer, lungo) if lungo else answer, ask)
             except Exception as e:
                 self.log(f"risposta non consegnata: {e}", level="WARNING")
         return answer
@@ -1774,19 +1809,27 @@ class Coinquilino(hass.Hass):
         data += self._casa_dati()
         if citato:
             data.append(f"{sender} sta rispondendo a questo messaggio: «{citato}»")
-        tools = [PROMEMORIA_TOOL]
+        guarda = []
+        if self.domande and self.domande.accese:
+            import domande
+            guarda = [domande.STRUMENTO]
+            task.append("Se per rispondere sulla casa i dati qui sotto non bastano usa lo strumento indaga_casa: non "
+                        "dire che non lo sai e non indovinare.")
+        tools = [PROMEMORIA_TOOL, *guarda]
         if can_command and self._control_on() and self.mcp:
             return self._chat_mcp(task, data, text, sender, remote)
         if can_command and self._control_on():
-            tools = [casa.TOOL, PROMEMORIA_TOOL]
+            tools = [casa.TOOL, PROMEMORIA_TOOL, *guarda]
             task.append("Se ti chiede di accendere, spegnere o regolare luci o clima tra quelli "
                         "elencati in 'La casa', usa lo strumento comanda_casa. Se ti chiede com'è "
                         "la casa (chi c'è, luci, temperature), rispondi con i dati.")
         data.append(f"Messaggio di {sender}: {text}")
         j = self._api(OUTPUT_RULE, task, data, "chat", 2500, stop="</frase>", tools=tools)
         segnato = self._promemoria_uso(j, sender)
-        use = next((b for b in j.get("content", []) if b.get("type") == "tool_use"
-                    and b.get("name") == casa.TOOL["name"]), None)
+        usi = {b.get("name"): b for b in j.get("content", []) if b.get("type") == "tool_use"}
+        use = usi.get(casa.TOOL["name"])
+        if guarda and not use and not segnato and (u := usi.get(guarda[0]["name"])):
+            return self.domande.chiedi(str((u.get("input") or {}).get("domanda") or text)[:500]), None, False
         if use and casa.TOOL in tools:             # solo se il comando gli era stato permesso
             answer, ask = self._house(use.get("input") or {}, sender, remote)
             return " ".join(x for x in (segnato, answer) if x), None, ask
@@ -2219,6 +2262,8 @@ class Coinquilino(hass.Hass):
         self.photo = {"img": img, "until": now + self.photo_secs, "nome": nome}
         self.last_photo = self.last_filler = now
         self._L("SAY", "free", "chatter", "photo.show", nome)
+        if self.board:
+            self.board.foto(img)
         self._show_channel(hold=int(self.photo_secs) + 2)
 
     # ------------------------------------------------------------------ Telegram (1.5)
@@ -2429,6 +2474,8 @@ class Coinquilino(hass.Hass):
         on = [(st.get("attributes") or {}).get("friendly_name") or e
               for e, st in self._luci_accese(states).items()]
         out.append("Luci accese adesso: " + (", ".join(on[:15]) if on else "nessuna") + ".")
+        if self.board and (stanze := self.board.racconta()):
+            return out + ["Le stanze adesso:\n" + "\n".join(stanze)]
         temps = []
         for e, st in (self.get_state("sensor") or {}).items():
             a = st.get("attributes") or {}
@@ -2551,6 +2598,8 @@ class Coinquilino(hass.Hass):
         self._L("SAY", cost, self._group(kind), TOPIC.get(kind, kind), text)
         self._last(kind, text)
         self._publish(text, kind)
+        if self.board:
+            return self.board.di(text, kind, voice)     # la voce esce dalla scheda, insieme alla frase
         self._show_channel()
         if voice:
             self._voice(text, kind)
@@ -3844,6 +3893,11 @@ class Coinquilino(hass.Hass):
         chiesto, si dice anche a voce. Notte e casa vuota seguono le regole dell'evento."""
         livello = data.get("urgent")
         livello = livello if livello in grafici.URGENZA else "urgente"
+        if self.board:                                         # sulla scheda: un cartello da «Ho visto»
+            if livello == "urgente":
+                self.board.urgente(clean(str(data.get("title") or "")), text)
+            self._say_now(text, "say")
+            return self._L("SAY", "free", "event", TOPIC["urgent"], f"{livello}: {text[:80]}")
         img = grafici.schermata_avviso(clean(str(data.get("title") or ""))[:30] or None, text, livello,
                                        self.font_path)
         self.photo = None
@@ -4700,6 +4754,8 @@ class Coinquilino(hass.Hass):
         if cmd[0] == "ricorda":
             self.ricordi.add(cmd[1], "preferenza" if self.chat_from in cmd[1] else "fatto")
             self._mem_save()
+            if self.domande and self.domande.appunti:          # vale anche per le domande sulla casa
+                self.domande.ricorda(cmd[1])
             return "Me lo ricordo! " + random.choice(["Promesso!", "Lo tengo qui in testa.", "Non lo dimentico."])
         if cmd[0] == "dimentica":
             temi = [k for k in self.carattere.interessi_in(cmd[1]) if k not in self.carattere.bloccati]
@@ -4707,6 +4763,11 @@ class Coinquilino(hass.Hass):
                 self.carattere.blocca(k)
             n = self.ricordi.forget(cmd[1])
             self._mem_save()
+            if self.domande and self.domande.appunti and not temi:
+                r = self.domande.dimentica(cmd[1])
+                if isinstance(r, int) and r > 1:
+                    return f"Negli appunti della casa ne ho {r} che somigliano: dimmelo più preciso."
+                n = n or isinstance(r, str)
             if temi:
                 self._L("ACT", "free", "chat", "chat.command", f"interessi bloccati: {', '.join(temi)}")
                 return (f"Va bene: non parlo più di {', '.join(temi)}."
@@ -5086,14 +5147,16 @@ class Coinquilino(hass.Hass):
         return bool(self.msg) and now - self.msg["t0"] < len(self.msg["pages"]) * PAGE_SECS * 2 + 5
 
     # ------------------------------------------------------------------ spesa delle API
-    def _spend(self, usage, kind, batch=False):
-        """Quanto e' costata una chiamata: token x prezzo (batch a meta')."""
+    def _spend(self, usage, kind, batch=False, costo=None):
+        """Quanto e' costata una chiamata: token x prezzo (batch a meta'), o costo se lo si sa gia'."""
         u = usage or {}
         tin = (u.get("input_tokens") or 0) + 1.25 * (u.get("cache_creation_input_tokens") or 0) \
             + 0.1 * (u.get("cache_read_input_tokens") or 0)
         cost = (tin * self.price_in + (u.get("output_tokens") or 0) * self.price_out) / 1e6
         if batch:
             cost /= 2
+        if costo is not None:
+            cost = costo
         month, today = date.today().strftime("%Y-%m"), date.today().isoformat()
         a = self.mem.setdefault("api", {})
         if a.get("mese") != month:

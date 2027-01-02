@@ -6,6 +6,8 @@ anthropic_key.txt
 CLAUDE.local.md
 .claude/settings.local.json
 *.key
+# le parole che non devono uscire (tests/test_personali.py)
+personali.txt
 # file scritti dall'app
 memoria.json
 memoria_*.json
