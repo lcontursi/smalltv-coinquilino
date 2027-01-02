@@ -418,6 +418,8 @@ resta ben sotto il dollaro al mese; il conto lo tiene l'app (`sensor.*_costo_api
 - Font: Fredoka e Silkscreen da Google Fonts, inclusi in `apps/coinquilino/fonts/` (SIL Open Font License, testi accanto)
 - Frasi del personaggio: [Claude](https://www.anthropic.com/claude) (API Anthropic)
 
+Per lavorarci insieme: [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Licenza
 
 MIT — vedi [LICENSE](LICENSE).

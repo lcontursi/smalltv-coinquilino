@@ -411,6 +411,8 @@ that is well under a dollar a month; the app counts it for you (`sensor.*_costo_
 - Fonts: Fredoka and Silkscreen from Google Fonts, bundled in `apps/coinquilino/fonts/` (SIL Open Font License, texts alongside)
 - Character lines by [Claude](https://www.anthropic.com/claude) (Anthropic API)
 
+Working on it with others: [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
